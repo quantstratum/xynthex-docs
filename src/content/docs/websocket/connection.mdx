@@ -1,0 +1,221 @@
+---
+title: Connection and handshake
+description: Connect to the WebSocket API, send hello, read the welcome, keep the connection alive, and handle closes, reconnects and run changes.
+sidebar:
+  order: 1
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+One WebSocket connection carries market data, an order session and the account view. Every message is a JSON object in a text frame with a `type` field.
+
+## Endpoint
+
+```text
+wss://xynthex.quantstratum.com/ws
+```
+
+| Item | Value |
+|---|---|
+| Transport | WebSocket over TLS, port 443 |
+| Frames | Text frames, one JSON object each, UTF-8. Binary frames from the client are ignored. |
+| Protocol version | `1`, sent in `hello` and echoed in `welcome` |
+| Largest client message | 64 KiB; a larger message closes the connection |
+| Authentication | The token in the first frame (`hello`); never in the URL or a header |
+| Data types | As REST: [data types](/rest/overview/#data-types), [units](/rest/overview/#units) and [timestamps](/rest/overview/#timestamps) |
+
+## Handshake
+
+<Steps>
+
+1. Open the WebSocket.
+
+2. Within 5 seconds of connecting, send `hello` as the first frame. Nothing else is read before it.
+
+   ```json
+   {"type":"hello","protocol":1,"token":"<your API key>"}
+   ```
+
+3. Read `welcome`. The connection is now ready: send [subscriptions](/websocket/subscriptions/), [`openSession`](/websocket/order-entry/#opensession) or the [account view](/websocket/account/) subscription.
+
+4. Read the first `runStatus`, sent right after the welcome.
+
+</Steps>
+
+On `welcome` the server also attaches the connection to its feed. Until you subscribe a scope you receive only `heartbeat`, `runStatus` and, at the end of the run, `runEnded`.
+
+### hello
+
+Client to server. The first frame of every connection.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `type` | string | yes | `"hello"` |
+| `protocol` | `u32` | yes | Protocol version, `1`. |
+| `token` | string | yes | API key or session token ([authentication](/rest/overview/#authentication)). |
+
+No other field is allowed. The token decides the account and the feed of the connection.
+
+Refusals, each an `error` frame without `id` followed by a close:
+
+| `reason` | When |
+|---|---|
+| `NotAuthorized` | The first frame is not a valid `hello` (malformed JSON, unknown or missing fields, another message type), or the token is unknown, expired or revoked. |
+| `Unsupported` | `protocol` is not `1`. |
+
+No frame at all within 5 seconds: the connection is closed without a message.
+
+### welcome
+
+Server to client. The answer to an accepted `hello`.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `type` | string | yes | `"welcome"` |
+| `protocol` | `u32` | yes | Protocol version, `1`. A client must refuse any other value. |
+| `feed` | `u32` | yes | The market data feed this connection reads (your account's feed). |
+| `heartbeatMs` | `u32` | yes | Heartbeat interval in wall milliseconds (1,000). |
+| `account` | `u32` or null | yes | The token's account id; `null` for a token without a trading account. |
+| `runId` | string | yes | The current run's id. |
+| `cashDecimals` | `u32` | yes | Cash scale: 1 quantum = 10^-`cashDecimals` USDC (`6`). |
+| `xyzQuantum` | decimal | yes | Size of one XYZ quantum (`"0.001"`). |
+| `startT` | `u64` | no | Simulated start of the run, ns. |
+| `endT` | `u64` | no | Planned simulated end of the run, ns. |
+| `economics` | object | no | Fee schedules and margin parameters, as in [`GET /run`](/rest/status/#get-run). |
+
+```json
+{
+  "type": "welcome",
+  "protocol": 1,
+  "feed": 2,
+  "heartbeatMs": 1000,
+  "account": 100042,
+  "runId": "5cbd807e-4399-5701-a74c-76a4774406dc",
+  "cashDecimals": 6,
+  "xyzQuantum": "0.001",
+  "startT": "1799056800000000000",
+  "endT": "1799058000000000000",
+  "economics": {
+    "fees": {
+      "linear": { "makerBps": "-1", "takerBps": "5", "basis": "notional" },
+      "option": { "makerBps": "3", "takerBps": "3", "basis": "underlyingCapped", "cap": "0.125" }
+    },
+    "margin": { "rule": "xynthex-m2/2", "imRate": "0.10", "mmRate": "0.05", "optIm": "0.15", "optFloor": "0.10" }
+  }
+}
+```
+
+After the welcome the server may still refuse the connection's feed. It then sends an `error` without `id` and closes:
+
+| `reason` | When |
+|---|---|
+| `SessionLimit:subscribers` | The feed has reached its subscriber limit. Retry with backoff. |
+| `IngressFull:hub` | The server's market data hub did not answer in time. Retry with backoff. |
+| `Unsupported:feed` | The feed is not served (server configuration). |
+| `RunEnded:sealing`, `RunEnded` | The run is over. A `runStatus` with the phase precedes the error. Wait for the next run (below). |
+
+## Message envelope
+
+- Every server frame has `type`, the message name in lower camel case (`bookDelta`, `orderAccepted`).
+- Requests that expect an answer carry a request id: `id` (`u32`) for `subscribe`, `unsubscribe` and `openSession`; `reqId` (`u64` string) for order entry requests. Choose ids yourself; keep them unique on the connection.
+- An `error` frame answers a request when it carries that request's `id`; an `error` without `id` concerns the connection.
+
+### error
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `type` | string | yes | `"error"` |
+| `reason` | string | yes | Reason name, optionally `name:detail` ([reason codes](/websocket/message-reference/#reason-codes)). |
+| `id` | `u32` | no | The request it answers. Absent for connection level errors. |
+| `instrument` | `u32` | no | The instrument a `subscribe` refused. |
+
+An `error` after the welcome without `id` and with reason `Unsupported` means the server could not parse a frame you sent (unknown `type`, unknown or missing field, wrong type). The connection stays open.
+
+## Heartbeats and keepalive
+
+**Server heartbeat.** When nothing has been sent on the market data side of the connection (market data, subscription answers) for one `heartbeatMs` interval, the server sends:
+
+```json
+{"type":"heartbeat","feedSeq":"48211","releaseT":"1799056880900000000"}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `feedSeq` | `u64` | Last release applied to this connection's view. |
+| `releaseT` | `u64` | Simulated time of that release. |
+
+`runStatus` and order entry frames do not count as market data for this rule, so a connection with quiet subscriptions still learns the current release from heartbeats. Treat the stream as stale when no frame at all arrives for 3 × `heartbeatMs`, then reconnect.
+
+**WebSocket ping.** While an order session is open the server sends a WebSocket ping every `heartbeatMs`. If it hears nothing from the client (no frame of any kind, pongs included) for more than 3 intervals, it closes the connection and the session closes with `heartbeatTimeout`. Standard WebSocket libraries and browsers answer pings automatically. Without an order session there is no client keepalive requirement.
+
+There is no application level ping message from the client.
+
+## Run status
+
+### runStatus
+
+Server to client. Sent once right after the welcome, at once when `k`, `sealed`, the phase or the verification of a past run changes, and otherwise every second.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `type` | string | yes | `"runStatus"` |
+| `k` | decimal | yes | Speed factor: simulated time per wall time. |
+| `lagNs` | `u64` | yes | How far the simulation is behind its wall schedule, wall ns. |
+| `lateCount` | `u64` | yes | Events dispatched late since the run started. |
+| `sealed` | bool | yes | The server has seen the run's seal. |
+| `phase` | string | no | `starting`, `live`, `sealing` or `ended`. |
+| `t` | `u64` | no | Simulated time reached, ns. |
+| `startT`, `endT` | `u64` | no | Simulated start and planned end, ns. |
+| `startWall`, `endWall` | `u64` | no | Wall start, and estimated (while live) or actual wall end, Unix ns. |
+| `previous` | object | no | The previous run and its verification, as in [`/status`](/rest/status/#get-status). |
+| `verifyMismatch`, `verifyUnverifiable` | number | no | Counts of past runs that failed or could not be verified. |
+
+Optional fields are absent when unknown. `runStatus` carries no `feedSeq` and is not part of the market data sequence.
+
+```json
+{"type":"runStatus","k":"1","lagNs":"0","lateCount":"0","sealed":false,"phase":"live","t":"1799056880900000000","startT":"1799056800000000000","endT":"1799058000000000000","startWall":"1797270133494659822","endWall":"1797271333661712121"}
+```
+
+### runEnded
+
+Server to client. The run is sealed: no further market data or reports will come. The server closes the connection right after.
+
+| Field | Type | Description |
+|---|---|---|
+| `type` | string | `"runEnded"` |
+| `feedSeq` | `u64` | The last release of the feed. |
+
+## Closes
+
+The server does not use application WebSocket close codes. When it closes for a protocol reason it first sends an `error` frame without `id`; the WebSocket close that follows carries no status code. Other closes come without a message:
+
+| Cause | What the client sees |
+|---|---|
+| No `hello` within 5 s | Close, no message |
+| Server at its connection cap (256 by default, REST and WebSocket together) | Connection closed during the opening handshake |
+| Invalid `hello` or token, wrong protocol | `error` (`NotAuthorized` or `Unsupported`), close |
+| Feed refused after the welcome | `error` (see [welcome](#welcome)), close |
+| Run sealed | `runEnded`, close |
+| Client message over 64 KiB | Close |
+| Client too slow: an outbound queue (8,192 messages) overflows | Close, no message. An open order session closes with `slowConsumer`. |
+| Client not reading: a frame not written within 5 s | Close, no message. An open order session closes with `disconnect`. |
+| No client frame for 3 heartbeat intervals with an order session open | Close; session closes with `heartbeatTimeout` |
+
+A client close frame ends the connection cleanly: an open order session waits up to 2 seconds for requests already sent to be processed, then closes with `disconnect`. A dropped socket closes the session at once.
+
+<Aside type="tip" title="Use two connections">
+All market data and all order reports of a connection share its outbound queue. If market data overflows it, the connection closes and its order session closes with it (and with cancel on disconnect, its orders are cancelled). Open one connection for market data and a second one for the order session and the account view.
+</Aside>
+
+## Reconnecting
+
+- Reconnect with exponential backoff and jitter (for example a 1 s base doubling to a 30 s cap, each delay drawn between half and all of the ceiling). Reset the backoff only after a connection stayed healthy for a while.
+- `NotAuthorized` and `Unsupported` before the welcome are final: fix the token or the client; do not retry in a loop.
+- On every new connection send `hello` again, then replay your full subscription set. Every subscription starts with a fresh snapshot, so reconnecting and resynchronizing are the same path.
+- Order sessions never survive a connection. Open a new session and recover missed reports with [`reportReplayRequest`](/websocket/order-entry/#reportreplayrequest) from the last `acctSeq` you processed.
+
+## Run changes
+
+When a run ends the server sends `runEnded` and closes; while the next run is being prepared new connections are refused with `RunEnded:sealing` or `RunEnded` (after a `runStatus`). Do not back off blindly: poll [`GET /api/v1/status`](/rest/status/#get-status) every few seconds until `phase` is `starting` or `live`, then connect.
+
+A new run has a new `runId` in its `welcome`. Discard everything tied to the previous run: books, `feedSeq`, `instSeq`, `defSeq` and `refSeq` counters, instrument ids, open orders and the last `acctSeq`. Rebuild from fresh snapshots.

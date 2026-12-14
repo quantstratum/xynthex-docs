@@ -1,0 +1,196 @@
+---
+title: REST overview
+description: Base URL, versioning, authentication, data types, timestamps, consistency and error handling of the Xynthex REST API.
+sidebar:
+  order: 1
+---
+
+import { Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+
+The REST API answers read-only queries: the run's status, reference data, books, recent trades, candles and the token's own account views. It has no order entry. Orders need a session, which lives on a connection: use the [WebSocket order entry](/websocket/order-entry/), FIX 4.4 or SBE.
+
+## Base URL
+
+```text
+https://xynthex.quantstratum.com/api/v1
+```
+
+| Item | Value |
+|---|---|
+| Transport | HTTPS (TLS), port 443 |
+| Methods | `GET` |
+| Request body | None |
+| Response body | `application/json`, UTF-8. Every success and every error carrying a reason is a JSON object. |
+| Versioning | The major version is the path prefix `/api/v1`. Within v1 the server may add fields to a response; a client must ignore fields it does not know. Enumerated values may gain new names; keep an unknown name as unknown rather than failing. |
+
+## Endpoints
+
+| Method | Path | Auth | Answer | Reference |
+|---|---|---|---|---|
+| GET | `/status` | none | Run phase, run id and times | [Status and run](/rest/status/#get-status) |
+| GET | `/run` | token | Run constants, speed, lag, economics | [Status and run](/rest/status/#get-run) |
+| GET | `/instruments` | token | Every instrument definition | [Instruments](/rest/instruments/#get-instruments) |
+| GET | `/instruments/{id}` | token | One instrument definition | [Instruments](/rest/instruments/#get-instrumentsid) |
+| GET | `/reference` | token | Index, forwards, open fixings, settlements | [Reference data](/rest/reference-data/#get-reference) |
+| GET | `/marks` | token | Last mark and open interest per instrument | [Reference data](/rest/reference-data/#get-marks) |
+| GET | `/funding/{id}` | token | Last funding record of a perpetual | [Reference data](/rest/reference-data/#get-fundingid) |
+| GET | `/book/{id}` | token | Full depth order book snapshot | [Order book](/rest/book/) |
+| GET | `/trades/{id}` | token | Most recent trades, newest first | [Trades](/rest/trades/) |
+| GET | `/candles/{symbol or id}` | token | OHLCV candles of an instrument | [Candles and history](/rest/candles/#get-candleskey) |
+| GET | `/index` | token | Candles of the XYZ index | [Candles and history](/rest/candles/#get-index) |
+| GET | `/triggers` | account token | The account's open trigger orders | [Account](/rest/account/#get-triggers) |
+| GET | `/equity` | account token | The account's equity curve | [Account](/rest/account/#get-equity) |
+
+## Authentication
+
+Every path except `/status` requires a bearer token:
+
+```http
+GET /api/v1/instruments HTTP/1.1
+Host: xynthex.quantstratum.com
+Authorization: Bearer <token>
+```
+
+- **Token.** Use an API key created in the web app under **Account > API Keys** ([Accounts and API keys](/concepts/accounts-and-keys/)). The same key authenticates the WebSocket `hello`, FIX 4.4 and SBE. A key is an Ed25519 signed token of the form `<payload>.<signature>` (both parts base64url without padding); treat it as an opaque secret and never put it in a URL.
+- **Scheme.** The header value must start with exactly `Bearer ` (capital B, one space).
+- **Expiry.** A key carries its own expiry. Keys default to 90 days and can be created for 1 hour up to 365 days; a key of a temporary (guest) account never outlives the account (24 hours). An expired or revoked key is refused with `401 NotAuthorized`.
+- **Feed.** The token decides which market data feed you read. Every market data answer is the released view of your account's feed, the same view your WebSocket connection streams.
+- **Account paths.** `/triggers` and `/equity` answer for the token's own account only; there is no account parameter.
+
+## Data types
+
+No value on the wire is a JSON floating point number. Integers that can exceed 2^53 are strings of decimal digits; published decimals are strings exactly as published.
+
+| Notation | JSON | Range or form | Used for |
+|---|---|---|---|
+| `u32` | number | 0 to 4,294,967,295 | `instrument`, `account`, `session`, `feed`, `feeSchedule`, `part`, `index`, `trades` (bar count) |
+| `u64` | string | `"0"` to `"18446744073709551615"`, digits only | Quantities in lots, ids (`orderId`, `clOrdId`, `tradeId`, `triggerId`), sequence numbers (`feedSeq`, `instSeq`, `defSeq`, `refSeq`, `acctSeq`, `seq`), times in ns |
+| `u128` | string | digits only, up to 39 digits | Prices in ticks, `pq` |
+| `i64` | string | optional leading `-`, then digits | Positions in lots |
+| `i128` | string | optional leading `-`, then digits | Cash amounts in quanta |
+| decimal | string | `-?[0-9]+(\.[0-9]+)?`, scale kept as published | `tick`, `lot`, `contractSize`, `strike`, marks, index, forwards, fixings, funding rates, fee rates, `k` |
+| bool | `true` or `false` | | Flags |
+
+Parse integer strings with a big integer type (`BigInt` in JavaScript, `int` in Python, `u64`/`u128` in Rust) and decimals with an exact decimal type. A decimal keeps its scale: `"1500.123400"` is sent as written, not normalized.
+
+## Units
+
+| Quantity | Wire unit | Conversion |
+|---|---|---|
+| Price | Integer ticks (`u128`) | price = ticks × `tick` of the instrument definition |
+| Quantity | Integer lots (`u64`) | quantity = lots × `lot`. For spot the lot is in units of the underlying (XYZ); for futures, perpetuals and options it is in contracts. |
+| Cash | Integer quanta (`i128`) | 1 quantum = 10^-`cashDecimals` USDC. `cashDecimals` is a run constant from [`GET /run`](/rest/status/#get-run) or the WebSocket `welcome`; it is `6` on the public venue. |
+| XYZ balance | Integer quanta (`i128`) | 1 quantum = `xyzQuantum` XYZ (`"0.001"`, the spot lot) |
+| Published values | decimal | Use as received. Do not recompute. |
+
+## Timestamps
+
+| Clock | Fields | Unit |
+|---|---|---|
+| Simulated | `t`, `eventT`, `releaseT`, `startT`, `endT`, `sinceT`, `runStart`, `expiry`, `listingTime`, `statusT`, bar `t` | Nanoseconds since the Unix epoch on the simulated calendar, `u64` string |
+| Wall | `startWall`, `endWall` | Nanoseconds since the Unix epoch (server system clock), `u64` string |
+| Wall duration | `lagNs` | Nanoseconds, `u64` string |
+
+Xynthex runs a simulated calendar that advances at the speed factor `k` relative to the wall clock (`k = "1"`: one simulated second per wall second). Market data, reports and candles carry simulated time only. Durations such as `settlementWindow` are simulated nanoseconds.
+
+## Consistency: feedSeq and releaseT
+
+The venue publishes market data in **releases**: at each release the feed's view moves forward by every input up to a sequence number. REST market data answers are read from the released view at a release boundary, never from the middle of a release, and carry the release they are current to:
+
+| Field | Type | Description |
+|---|---|---|
+| `feedSeq` | `u64` | The core sequence number of the last release applied to the view. |
+| `releaseT` | `u64` | The simulated time of that release. |
+
+`/instruments`, `/instruments/{id}`, `/book/{id}`, `/trades/{id}`, `/reference`, `/marks`, `/funding/{id}`, `/run` and `/candles/{key}` add both fields. They are the same counters the [WebSocket market data](/websocket/market-data/#sequencing) stream carries, so a REST answer and a stream can be aligned exactly; per instrument, use `instSeq`.
+
+## Errors
+
+An error answer is a JSON object with one field, `reason`:
+
+```json
+{"reason":"UnknownInstrument"}
+```
+
+`reason` is a stable name, sometimes followed by `:` and a detail (`IngressFull:hub`). Match on the part before the colon.
+
+| HTTP | `reason` | Meaning | Retry |
+|---|---|---|---|
+| 400 | `Unsupported` | A query parameter is invalid or out of range (`tf`, `limit`, `from`, `to`, `segment`). | No; fix the request |
+| 400 | none (plain text body) | A path id that is not a `u32` (for example `/book/abc`). | No |
+| 401 | `NotAuthorized` | Missing, malformed, expired or revoked token. | No; renew the token |
+| 403 | `NotExternal` | An account path called with a token that has no trading account view. | No |
+| 404 | `UnknownInstrument` | The instrument id or symbol is not in your feed (or, for candles, not in the history store either). | No |
+| 404 | none (empty body) | Unknown path. | No |
+| 405 | none | Method other than `GET` on a public path. | No |
+| 503 | `IngressFull:hub` | The server could not read the feed view in time, or the view is being rebuilt. | Yes, with backoff |
+| 503 | `RunEnded:sealing`, `RunEnded` | The run is over and no view is available. Poll [`/status`](/rest/status/#get-status) until a new run is `starting` or `live`. | Yes, after the next run starts |
+| 503 | `Unsupported:feed` | The token's feed is not served over REST on this server. | No |
+| 503 | `Unsupported:history` | The persistent history store is unavailable (candles, `/index`, `/instruments?status=all`). | Yes, with backoff |
+
+The reason names are shared with the WebSocket, FIX and SBE APIs; see the [reason code list](/websocket/message-reference/#reason-codes).
+
+## Limits and connection handling
+
+| Limit | Default |
+|---|---|
+| Time from TCP accept to complete request headers | 5 s, else the connection is closed |
+| Idle keep-alive connection | Closed 5 s after the last response if no new request arrives |
+| Response write | A client that does not read a response within 5 s is disconnected |
+| Concurrent connections per server (REST and WebSocket together) | 256; connections over the cap are closed before any read |
+| `/trades` depth | The last 1,000 trades per instrument |
+| Candles per answer | 2,000 |
+
+No per-request rate limit is applied by the REST gateway today. For live data, prefer the [WebSocket stream](/websocket/connection/) to polling.
+
+<Aside type="note" title="CORS">
+Responses allow only the exchange's own web origin (`Access-Control-Allow-Origin: https://xynthex.quantstratum.com`). A browser page served from another origin cannot read them; call the API from a server, a script or a native client.
+</Aside>
+
+## Runs
+
+Xynthex operates in **runs**. Each run has a `runId` and moves through the phases `starting`, `live`, `sealing` and `ended` ([`GET /status`](/rest/status/#get-status)). When a run ends the server restarts with a new `runId`; sequence numbers (`feedSeq`, `instSeq`, `defSeq`, `refSeq`) start again. Instrument ids are assigned per run: key stored data by `symbol`, which `/candles` accepts in place of an id.
+
+## Example
+
+<Tabs>
+<TabItem label="curl">
+
+```bash
+export XYNTHEX_TOKEN='<your API key>'
+curl -sS https://xynthex.quantstratum.com/api/v1/run \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```
+
+</TabItem>
+<TabItem label="Python">
+
+```python
+import os
+import requests
+
+BASE = "https://xynthex.quantstratum.com/api/v1"
+HEADERS = {"Authorization": f"Bearer {os.environ['XYNTHEX_TOKEN']}"}
+
+run = requests.get(f"{BASE}/run", headers=HEADERS, timeout=10)
+run.raise_for_status()
+info = run.json()
+cash_decimals = info["cashDecimals"]   # 6: 1 quantum = 0.000001 USDC
+feed_seq = int(info["feedSeq"])        # u64 sent as a string
+```
+
+</TabItem>
+<TabItem label="JavaScript">
+
+```js
+const BASE = 'https://xynthex.quantstratum.com/api/v1';
+const res = await fetch(`${BASE}/run`, {
+  headers: { Authorization: `Bearer ${process.env.XYNTHEX_TOKEN}` },
+});
+if (!res.ok) throw new Error((await res.json()).reason);
+const run = await res.json();
+const feedSeq = BigInt(run.feedSeq); // never Number(): u64 exceeds 2^53
+```
+
+</TabItem>
+</Tabs>
