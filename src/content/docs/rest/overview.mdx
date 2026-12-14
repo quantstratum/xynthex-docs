@@ -25,21 +25,32 @@ https://xynthex.quantstratum.com/api/v1
 
 ## Endpoints
 
-| Method | Path | Auth | Answer | Reference |
-|---|---|---|---|---|
-| GET | `/status` | none | Run phase, run id and times | [Status and run](/rest/status/#get-status) |
-| GET | `/run` | token | Run constants, speed, lag, economics | [Status and run](/rest/status/#get-run) |
-| GET | `/instruments` | token | Every instrument definition | [Instruments](/rest/instruments/#get-instruments) |
-| GET | `/instruments/{id}` | token | One instrument definition | [Instruments](/rest/instruments/#get-instrumentsid) |
-| GET | `/reference` | token | Index, forwards, open fixings, settlements | [Reference data](/rest/reference-data/#get-reference) |
-| GET | `/marks` | token | Last mark and open interest per instrument | [Reference data](/rest/reference-data/#get-marks) |
-| GET | `/funding/{id}` | token | Last funding record of a perpetual | [Reference data](/rest/reference-data/#get-fundingid) |
-| GET | `/book/{id}` | token | Full depth order book snapshot | [Order book](/rest/book/) |
-| GET | `/trades/{id}` | token | Most recent trades, newest first | [Trades](/rest/trades/) |
-| GET | `/candles/{symbol or id}` | token | OHLCV candles of an instrument | [Candles and history](/rest/candles/#get-candleskey) |
-| GET | `/index` | token | Candles of the XYZ index | [Candles and history](/rest/candles/#get-index) |
-| GET | `/triggers` | account token | The account's open trigger orders | [Account](/rest/account/#get-triggers) |
-| GET | `/equity` | account token | The account's equity curve | [Account](/rest/account/#get-equity) |
+| Method | Path | Auth | Answer | Reference | OpenAPI |
+|---|---|---|---|---|---|
+| GET | `/status` | none | Run phase, run id and times | [Status and run](/rest/status/#get-status) | [`getStatus`](/rest/openapi/operations/getstatus/) |
+| GET | `/run` | token | Run constants, speed, lag, economics | [Status and run](/rest/status/#get-run) | [`getRun`](/rest/openapi/operations/getrun/) |
+| GET | `/instruments` | token | Every instrument definition | [Instruments](/rest/instruments/#get-instruments) | [`listInstruments`](/rest/openapi/operations/listinstruments/) |
+| GET | `/instruments/{id}` | token | One instrument definition | [Instruments](/rest/instruments/#get-instrumentsid) | [`getInstrument`](/rest/openapi/operations/getinstrument/) |
+| GET | `/reference` | token | Index, forwards, open fixings, settlements | [Reference data](/rest/reference-data/#get-reference) | [`getReference`](/rest/openapi/operations/getreference/) |
+| GET | `/marks` | token | Last mark and open interest per instrument | [Reference data](/rest/reference-data/#get-marks) | [`listMarks`](/rest/openapi/operations/listmarks/) |
+| GET | `/funding/{id}` | token | Last funding record of a perpetual | [Reference data](/rest/reference-data/#get-fundingid) | [`getFunding`](/rest/openapi/operations/getfunding/) |
+| GET | `/book/{id}` | token | Full depth order book snapshot | [Order book](/rest/book/) | [`getBook`](/rest/openapi/operations/getbook/) |
+| GET | `/trades/{id}` | token | Most recent trades, newest first | [Trades](/rest/trades/) | [`listTrades`](/rest/openapi/operations/listtrades/) |
+| GET | `/candles/{symbol or id}` | token | OHLCV candles of an instrument | [Candles and history](/rest/candles/#get-candleskey) | [`getCandles`](/rest/openapi/operations/getcandles/) |
+| GET | `/index` | token | Candles of the XYZ index | [Candles and history](/rest/candles/#get-index) | [`getIndexCandles`](/rest/openapi/operations/getindexcandles/) |
+| GET | `/triggers` | account token | The account's open trigger orders | [Account](/rest/account/#get-triggers) | [`listTriggers`](/rest/openapi/operations/listtriggers/) |
+| GET | `/equity` | account token | The account's equity curve | [Account](/rest/account/#get-equity) | [`getEquity`](/rest/openapi/operations/getequity/) |
+| GET | `/openapi.json` | none | This API's OpenAPI 3.1 document | [OpenAPI](#openapi) | [`getOpenApi`](/rest/openapi/operations/getopenapi/) |
+
+## OpenAPI
+
+The REST API is described by an OpenAPI 3.1 document generated from the server's code, so it changes only with the code. The server serves it, without a token, at `GET /api/v1/openapi.json`; the account endpoints of the web application (`/auth/*`: sign in, API keys, deposits) have their own document at `GET /auth/openapi.json`.
+
+- [REST API reference](/rest/openapi/): every operation, parameter, answer and error, rendered from the document.
+- [Account API reference](/rest/openapi-account/): the `/auth/*` endpoints, authenticated by the web session cookie.
+- Download: <a href="/openapi/xynthex.json" download>xynthex.json</a> and <a href="/openapi/xynthex-auth.json" download>xynthex-auth.json</a>, for code generators and API clients.
+
+The pages of this section explain the same endpoints with examples; each links to its operation in the generated reference.
 
 ## Authentication
 

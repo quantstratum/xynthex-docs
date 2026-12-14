@@ -1,9 +1,16 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
+import starlightOpenAPI, { createOpenAPISidebarGroup } from 'starlight-openapi';
 import xynthexTables from './src/plugins/tables.mjs';
 
 const section = (label, directory) => ({ label, items: [{ autogenerate: { directory } }] });
+
+// The OpenAPI documents generated from the Xynthex code (utoipa), copied into
+// public/openapi/ by `npm run sync-openapi` from the ref in openapi-source.json.
+// Each one renders as a group under REST API > OpenAPI.
+const restOpenAPI = createOpenAPISidebarGroup();
+const accountOpenAPI = createOpenAPISidebarGroup();
 
 export default defineConfig({
   site: 'https://xynthex-docs.quantstratum.com',
@@ -30,10 +37,39 @@ export default defineConfig({
         PageTitle: './src/components/PageTitle.astro',
         SiteTitle: './src/components/SiteTitle.astro',
       },
+      plugins: [
+        starlightOpenAPI([
+          {
+            base: 'rest/openapi',
+            schema: './public/openapi/xynthex.json',
+            sidebar: { label: 'REST API (/api/v1)', group: restOpenAPI, operations: { badges: true } },
+          },
+          {
+            base: 'rest/openapi-account',
+            schema: './public/openapi/xynthex-auth.json',
+            sidebar: { label: 'Account API (/auth)', group: accountOpenAPI, operations: { badges: true } },
+          },
+        ]),
+      ],
       sidebar: [
         section('Introduction', 'introduction'),
         section('Concepts', 'concepts'),
-        section('REST API', 'rest'),
+        {
+          label: 'REST API',
+          items: [
+            { autogenerate: { directory: 'rest' } },
+            {
+              label: 'OpenAPI',
+              collapsed: true,
+              items: [
+                restOpenAPI,
+                accountOpenAPI,
+                { label: 'xynthex.json (download)', link: '/openapi/xynthex.json', attrs: { download: 'xynthex.json' } },
+                { label: 'xynthex-auth.json (download)', link: '/openapi/xynthex-auth.json', attrs: { download: 'xynthex-auth.json' } },
+              ],
+            },
+          ],
+        },
         section('WebSocket API', 'websocket'),
         section('FIX 4.4', 'fix'),
         section('SBE', 'sbe'),

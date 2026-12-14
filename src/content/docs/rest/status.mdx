@@ -18,6 +18,8 @@ The run's phase, id and times. Public: no token, no account, no feed. Use it for
 
 <Method get="/api/v1/status" />
 
+Generated reference: [`getStatus` in the OpenAPI document](/rest/openapi/operations/getstatus/).
+
 ```http
 GET /api/v1/status
 ```
@@ -97,6 +99,8 @@ None specific: the path reads only server memory and always answers 200.
 The run's constants and live speed, plus every field of `/status` except `history`. Read it once at start up to learn the cash scale and fee and margin parameters.
 
 <Method get="/api/v1/run" />
+
+Generated reference: [`getRun` in the OpenAPI document](/rest/openapi/operations/getrun/).
 
 ```http
 GET /api/v1/run
