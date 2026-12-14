@@ -1,0 +1,465 @@
+---
+title: Order entry
+description: Open an order session on the WebSocket, send orders, cancels, replaces and trigger orders, read execution reports, and recover missed reports.
+sidebar:
+  order: 4
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Order entry runs on the same WebSocket as market data, after the [handshake](/websocket/connection/#handshake). A connection holds at most one **order session**. Orders belong to the session; reports are stored per account and can be replayed after a reconnect.
+
+<Aside type="tip">
+Use a dedicated connection for order entry and the account view, separate from heavy market data. A connection whose outbound queue overflows is closed, and its session with it.
+</Aside>
+
+## Lifecycle
+
+<Steps>
+
+1. Connect and send `hello` with a token bound to a trading account (`welcome.account` is not `null`).
+
+2. Send `openSession`. Wait for `sessionInfo`.
+
+3. Send requests (`newOrder`, `cancelOrder`, `replaceOrder`, `placeTrigger`, `cancelTrigger`, `reportReplayRequest`). Each carries your `reqId`; its answer is a report carrying the same value as `reqRef`, or an `edgeReject`.
+
+4. On a new connection after a drop, open a new session and send `reportReplayRequest` from the last `acctSeq` you applied + 1.
+
+5. End with `closeSession` (the connection stays open) or by closing the WebSocket.
+
+</Steps>
+
+## Identifiers
+
+| Field | Type | Chosen by | Scope |
+|---|---|---|---|
+| `reqId` | `u64` | Client | Request id, echoed as `reqRef`. Keep it unique on the connection; the server does not check uniqueness, so a reused value makes answers ambiguous. |
+| `clOrdId` | `u64` | Client | Client order id, not `"0"`. Unique per session: a second order with the same `clOrdId` is rejected `DuplicateClOrdId`. A new session is a new `clOrdId` space. |
+| `orderId` | `u64` | Venue | Order id, unique in the run. |
+| `session` | `u32` | Venue | Session id from `sessionInfo`. `0` in reports means the venue. |
+| `acctSeq` | `u64` | Venue | Report position in the account store, contiguous per account. |
+
+## Requests
+
+All fields are required, including the ones a request variant does not use (send `"0"` or `""`). Unknown fields are refused. Requests other than `openSession` and `closeSession` need an open session; without one they get `edgeReject` `NotLoggedOn`.
+
+### openSession
+
+Client to server. Opens the connection's order session.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `type` | string | yes | `"openSession"` |
+| `id` | `u32` | yes | Request id, echoed in an `error`. |
+| `cod` | string | yes | Cancel on disconnect: `on` cancels the session's resting orders when it closes for any reason; `off` leaves them; `accountDefault` uses the account's setting. |
+
+```json
+{"type":"openSession","id":10,"cod":"on"}
+```
+
+Answer: [`sessionInfo`](#sessioninfo), or `error` with the request `id`:
+
+| `reason` | When |
+|---|---|
+| `NotAuthorized` | The token has no trading account. |
+| `SessionLimit` | The connection already opened a session (one per connection, also after `closeSession`), or the account has as many sessions open as it may (over all connections and protocols). |
+| `Unsupported` | `cod` is not one of the three names. |
+| `UnknownAccount` | The account is not known to the venue in this run. |
+| `NotExternal` | The account cannot trade through the gateway. |
+| `IngressFull`, `IngressFull:hub` | The venue's ingress is full, or it did not answer within the open wait (10 seconds by default). Retry with backoff. |
+| `RunEnded`, `RunEnded:sealing` | The run is over. |
+
+### closeSession
+
+Client to server. Ends the session (`closeReason` `logout`) once the requests already sent have been processed (at most 2 seconds). The WebSocket stays open for market data and the account view. No other session can be opened on this connection.
+
+```json
+{"type":"closeSession"}
+```
+
+Answer: [`sessionClosed`](#sessionclosed). If sent while `openSession` is pending, the session closes right after it opens.
+
+### newOrder
+
+Client to server. Submits an order.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `type` | string | yes | `"newOrder"` |
+| `reqId` | `u64` | yes | Request id. |
+| `clOrdId` | `u64` | yes | Client order id, not `"0"`. |
+| `instrument` | `u32` | yes | Instrument id. |
+| `side` | string | yes | `buy` or `sell`. |
+| `qty` | `u64` | yes | Quantity, lots, between the instrument's `minQty` and `maxQty`. |
+| `ordType` | string | yes | `limit` or `market`. |
+| `price` | `u128` | yes | Limit price, ticks. `"0"` for a market order. |
+| `tif` | string | yes | Limit orders: `gtc` (rests until cancelled), `ioc` (fills what it can, the rest is cancelled), `fok` (fills completely at once or is rejected). Not read for market orders. |
+
+```json
+{"type":"newOrder","reqId":"9","clOrdId":"12","instrument":42,"side":"buy","qty":"10","ordType":"limit","price":"3000","tif":"gtc"}
+```
+
+A market order executes against the book up to a collar price derived from the opposite side; `orderAccepted.limit` shows the limit it was given. Its unfilled remainder is cancelled.
+
+Answers: `orderAccepted` then any `fill` and `orderDone`; or `orderRejected`; or `edgeReject`:
+
+| Edge `reason` | When |
+|---|---|
+| `InvalidClOrdId` | `clOrdId` is `"0"`. |
+| `InvalidQuantity` | `qty` is `"0"`. |
+| `InvalidPrice` | A market order with a `price` other than `"0"`. |
+| `Unsupported` | Unknown `side`, `ordType` or (limit) `tif`. |
+
+### cancelOrder
+
+Client to server. Cancels an open order of the session.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `type` | string | yes | `"cancelOrder"` |
+| `reqId` | `u64` | yes | Request id. |
+| `by` | string | yes | `orderId` or `clOrdId`: which of the two fields names the order. |
+| `orderId` | `u64` | yes | Venue order id, or `"0"`. |
+| `clOrdId` | `u64` | yes | Client order id, or `"0"`. |
+
+```json
+{"type":"cancelOrder","reqId":"10","by":"clOrdId","orderId":"0","clOrdId":"12"}
+```
+
+By `clOrdId`, the server resolves the id through the orders this session has seen accepted (its own orders, including the children of its triggers); an id it has not seen gives `edgeReject` `UnknownOrderRef`. By `orderId` the id is sent as is.
+
+Answers: `orderDone` (`cancelReason` `requested`), or `cancelRejected` (`UnknownOrder`, `NotOwner`, `SessionNotOpen`), or `edgeReject` (`UnknownOrderRef`, `Unsupported` for an unknown `by`).
+
+### replaceOrder
+
+Client to server. Changes the price and quantity of an open limit order.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `type` | string | yes | `"replaceOrder"` |
+| `reqId` | `u64` | yes | Request id. |
+| `by` | string | yes | `orderId` or `clOrdId`. |
+| `orderId` | `u64` | yes | Venue order id, or `"0"`. |
+| `clOrdId` | `u64` | yes | Client order id, or `"0"`. |
+| `price` | `u128` | yes | New limit price, ticks. |
+| `qty` | `u64` | yes | New total quantity, lots. |
+
+```json
+{"type":"replaceOrder","reqId":"11","by":"orderId","orderId":"5001","clOrdId":"0","price":"2999","qty":"8"}
+```
+
+The order keeps its `orderId` and `clOrdId`. Answers: `orderReplaced` (possibly followed by fills if the new price crosses), or `replaceRejected`, or `edgeReject` (`UnknownOrderRef`, `Unsupported`). A replace the book refuses carries the inner reason's name.
+
+### placeTrigger
+
+Client to server. Places a trigger (stop or take profit) order: when the watched price reaches `level`, the venue submits a child order for the session.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `type` | string | yes | `"placeTrigger"` |
+| `reqId` | `u64` | yes | Request id. |
+| `clOrdId` | `u64` | yes | Client id of the trigger, not `"0"`. The child order carries the same `clOrdId`. |
+| `instrument` | `u32` | yes | Instrument id. |
+| `side` | string | yes | `buy` or `sell`: the child's side. |
+| `qty` | `u64` | yes | Child quantity, lots, not `"0"`. |
+| `source` | string | yes | Watched price: `last` (last trade), `mark` or `index`. |
+| `op` | string | yes | `atOrAbove` or `atOrBelow`. |
+| `level` | `u128` | yes | Trigger level, ticks of the instrument, not `"0"`. |
+| `ordType` | string | yes | Child type: `market` or `limit`. |
+| `price` | `u128` | yes | Child limit price, ticks. Not `"0"` for a limit child; must be `"0"` for a market child. |
+| `tif` | string | yes | Limit child: `gtc`, `ioc` or `fok`. Market child: must be `""`. |
+| `reduceOnly` | bool | yes | The child may only reduce the position; its quantity is clipped to the position when it fires. |
+| `oco` | `u64` | yes | One cancels other group, scoped by the session: when one trigger of the group fires, the others are cancelled (`oco`). `"0"` for none. |
+
+```json
+{"type":"placeTrigger","reqId":"15","clOrdId":"77","instrument":42,"side":"sell","qty":"2","source":"mark","op":"atOrBelow","level":"95000","ordType":"limit","price":"94000","tif":"ioc","reduceOnly":true,"oco":"9"}
+```
+
+Answers: `triggerAccepted` or `triggerRejected`, or `edgeReject`:
+
+| Edge `reason` | When |
+|---|---|
+| `InvalidClOrdId` | `clOrdId` is `"0"`. |
+| `InvalidQuantity` | `qty` is `"0"`. |
+| `InvalidPrice` | `level` is `"0"`; a limit child with `price` `"0"`; a market child with a `price`. |
+| `Unsupported` | Unknown `side`, `source`, `op` or `ordType`; an unknown `tif` on a limit child; a non empty `tif` on a market child. |
+
+When it fires: `triggerFired`, then the child's `orderAccepted` or `orderRejected` (`reqRef` `"0"`) in the same input. The child is an ordinary order of the session, cancellable by its `clOrdId`.
+
+### cancelTrigger
+
+Client to server. Cancels an open trigger of the session by its client id.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `type` | string | yes | `"cancelTrigger"` |
+| `reqId` | `u64` | yes | Request id. |
+| `clOrdId` | `u64` | yes | The trigger's `clOrdId`, not `"0"`. |
+
+```json
+{"type":"cancelTrigger","reqId":"16","clOrdId":"77"}
+```
+
+Answers: `triggerCancelled` (`reason` `requested`), `triggerRejected` (`unknownTrigger`, `notOwner`), or `edgeReject` `InvalidClOrdId`.
+
+### reportReplayRequest
+
+Client to server. Replays the account's stored reports, all sessions included, from an `acctSeq`.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `type` | string | yes | `"reportReplayRequest"` |
+| `reqId` | `u64` | yes | Request id (used only by an `edgeReject`). |
+| `from` | `u64` | yes | First `acctSeq` wanted. `"1"` for everything kept. |
+
+```json
+{"type":"reportReplayRequest","reqId":"17","from":"1"}
+```
+
+Answer: `replayGap` if `from` is older than the oldest report kept, then the reports with `replayed: true`, in `acctSeq` order, then `replayComplete`. Live reports keep flowing during a replay and take priority; replayed reports are read 1,000 at a time while the session's queue is less than half full, so a long replay never overflows the connection. One replay runs at a time per session: a new request replaces the one in progress. Errors: `edgeReject` `NotLoggedOn` (no session), `NotExternal` (the account has no report store).
+
+Apply each `acctSeq` once: a report can arrive both live and replayed.
+
+## Reports
+
+A report is routed to the session that sent the request it answers and to the owner session of the order or trigger, if open. Reports on orders whose owner session is closed, on liquidation orders (`session` `0`), `adlClose` and `liquidationStatus` go to every open session of the account. Every report is also stored in the account's report store, which keeps the most recent reports (100,000 per account by default) for replay.
+
+Every report except `sessionInfo`, `edgeReject`, `replayGap` and `replayComplete` carries the common fields:
+
+| Field | Type | Description |
+|---|---|---|
+| `acctSeq` | `u64` | Position of the report in the account's report store. Contiguous per account from 1, across all sessions and dialects. Resume replay from the last one you applied. |
+| `seq` | `u64` | Core sequence number of the input that produced the report. |
+| `index` | `u32` | Index of the output within that input. `(seq, index)` identifies the event (the FIX `ExecID`). |
+| `t` | `u64` | Simulated time of the input, ns. |
+| `session` | `u32` | Owner session of the order. `0` is the venue: liquidation orders and `adlClose`. |
+| `replayed` | bool | `true` when sent by a `reportReplayRequest`, `false` live. |
+
+Order reports (`orderAccepted`, `orderRejected`, `fill`, `orderDone`, `orderReplaced`, `replaceRejected`, `cancelRejected`) also carry the order's state after the event:
+
+| Field | Type | Description |
+|---|---|---|
+| `orderId` | `u64` | Venue order id. `"0"` when the order was never created (`orderRejected`, a reject of an unknown order). |
+| `clOrdId` | `u64` | Client order id. |
+| `instrument` | `u32` | Instrument id. |
+| `side` | string | `buy` or `sell`. |
+| `cumQty` | `u64` | Filled quantity so far, lots. |
+| `cumCash` | `i128` | Notional of the fills so far (Σ price × quantity), cash quanta: negative for a buy, positive for a sell. Fees are not included. |
+| `leaves` | `u64` | Open quantity, lots. |
+| `status` | string | Order status after this event: `new`, `partiallyFilled`, `filled`, `cancelled`, `rejected`, `replaced`. |
+
+Responses to a request (`orderAccepted`, `orderRejected`, `orderReplaced`, `replaceRejected`, `cancelRejected`, `triggerAccepted`, `triggerRejected`, `triggerCancelled`) also carry:
+
+| Field | Type | Description |
+| `reqRef` | `u64` | The `reqId` of the request it answers. `"0"` when the request was sent over FIX or SBE, or when it answers no request. |
+| `reqSession` | `u32` | The session that sent the request. `reqRef` identifies a request only together with it. |
+
+### sessionInfo
+
+The session is open.
+
+| Field | Type | Description |
+|---|---|---|
+| `type` | string | `"sessionInfo"` |
+| `session` | `u32` | Session id. |
+| `account` | `u32` | Account id. |
+| `cod` | string | The `cod` requested. |
+| `cashDecimals` | `u32` | Cash scale (`6`). |
+| `xyzQuantum` | decimal | XYZ quantum (`"0.001"`). |
+
+```json
+{"type":"sessionInfo","session":3,"account":7,"cod":"on","cashDecimals":6,"xyzQuantum":"0.001"}
+```
+
+### orderAccepted
+
+The order is live on the book (or about to execute). Adds `reqRef`, `reqSession` and:
+
+| Field | Type | Description |
+|---|---|---|
+| `limit` | `u128` | The limit submitted to the book, ticks: the order's price, or the collar limit of a market order. |
+
+```json
+{"type":"orderAccepted","acctSeq":"7","seq":"120","index":2,"t":"1806048000000000000","session":3,"replayed":false,"orderId":"5001","clOrdId":"12","instrument":42,"side":"buy","cumQty":"0","cumCash":"0","leaves":"10","status":"new","reqRef":"9","reqSession":3,"limit":"3000"}
+```
+
+### orderRejected
+
+The venue refused a new order. `orderId` is `"0"`, `status` `rejected`; `instrument` and `side` are the request's. Adds `reqRef`, `reqSession` and:
+
+| Field | Type | Description |
+|---|---|---|
+| `reason` | string | [Reason name](/websocket/message-reference/#reason-codes). |
+| `subCode` | `u32` | For `BookRefused`: the book's reject code (table below). Otherwise `0`. |
+| `text` | string | For `BookRefused`: the book code's name. For `AdmissionOther`: the admission check's name. Otherwise `""`. |
+
+```json
+{"type":"orderRejected","acctSeq":"8","seq":"120","index":2,"t":"1806048000000000000","session":3,"replayed":false,"orderId":"0","clOrdId":"12","instrument":42,"side":"buy","cumQty":"0","cumCash":"0","leaves":"0","status":"rejected","reqRef":"9","reqSession":3,"reason":"InsufficientCollateral","subCode":0,"text":""}
+```
+
+### fill
+
+One execution of the order.
+
+| Field | Type | Description |
+|---|---|---|
+| `tradeId` | `u64` | Trade id, as in the public `trade` message. |
+| `liquidity` | string | `maker` or `taker`. |
+| `price` | `u128` | Execution price, ticks. |
+| `qty` | `u64` | Executed quantity, lots. |
+| `fee` | `i128` | Fee charged to this side, cash quanta; negative is a rebate. Always present from this server; treat an absent value as unknown, not zero. |
+
+```json
+{"type":"fill","acctSeq":"10","seq":"121","index":4,"t":"1806048000500000000","session":3,"replayed":false,"orderId":"5001","clOrdId":"12","instrument":42,"side":"buy","cumQty":"4","cumCash":"-6002000000","leaves":"6","status":"partiallyFilled","tradeId":"90212","liquidity":"maker","price":"3001","qty":"4","fee":"-1200"}
+```
+
+### orderDone
+
+The order is closed: no further reports for it.
+
+| Field | Type | Description |
+|---|---|---|
+| `terminal` | string | `filled` or `cancelled`. |
+| `cancelReason` | string or null | `null` when filled. Otherwise: `requested`, `iocRemainder` (unfilled rest of an IOC or market order), `engineAbort`, `residualRefused`, `selfTradePrevention`, `massCancel`, `liquidation`, `autoDeleverage`, `replaceRejected`, `sessionClose` (cancel on disconnect). |
+
+```json
+{"type":"orderDone","acctSeq":"12","seq":"130","index":2,"t":"1806048001000000000","session":3,"replayed":false,"orderId":"5001","clOrdId":"12","instrument":42,"side":"buy","cumQty":"4","cumCash":"-6002000000","leaves":"0","status":"cancelled","terminal":"cancelled","cancelReason":"requested"}
+```
+
+### orderReplaced
+
+The replace took effect. Adds `reqRef`, `reqSession` and `price` (`u128`, the new limit in ticks) and `qty` (`u64`, the new quantity in lots). `status` is `replaced`.
+
+```json
+{"type":"orderReplaced","acctSeq":"14","seq":"131","index":2,"t":"1806048001200000000","session":3,"replayed":false,"orderId":"5001","clOrdId":"12","instrument":42,"side":"buy","cumQty":"0","cumCash":"0","leaves":"8","status":"replaced","reqRef":"11","reqSession":3,"price":"2999","qty":"8"}
+```
+
+### replaceRejected
+
+The replace was refused; the order is unchanged. Adds `reqRef`, `reqSession`, `reason` and `subCode` (as in `orderRejected`, without `text`). Reasons: `UnknownOrder`, `NotOwner`, `NotActive`, `ZeroQuantity`, `QuantityOutOfRange`, `ZeroPrice`, `SessionNotOpen`, an admission reason, or the reason of a book refusal.
+
+### cancelRejected
+
+The cancel was refused. Adds `reqRef`, `reqSession` and `reason`: `UnknownOrder`, `NotOwner` or `SessionNotOpen`. For an unknown order the order fields are zero.
+
+```json
+{"type":"cancelRejected","acctSeq":"16","seq":"132","index":0,"t":"1806048001300000000","session":3,"replayed":false,"orderId":"0","clOrdId":"0","instrument":0,"side":"buy","cumQty":"0","cumCash":"0","leaves":"0","status":"new","reqRef":"10","reqSession":3,"reason":"UnknownOrder"}
+```
+
+### edgeReject
+
+The server refused a request before it reached the venue. It is not stored and has no `acctSeq`; it is never replayed.
+
+| Field | Type | Description |
+|---|---|---|
+| `type` | string | `"edgeReject"` |
+| `refTemplate` | string | The request's `type` (`newOrder`, `cancelOrder`, `replaceOrder`, `placeTrigger`, `cancelTrigger`, `reportReplayRequest`). |
+| `reqRef` | `u64` | The request's `reqId`. |
+| `clOrdId` | `u64` | The `clOrdId` it named, or `"0"`. |
+| `orderId` | `u64` | The `orderId` it named, or `"0"`. |
+| `reason` | string | Reason name. |
+| `text` | string | Empty. |
+
+Besides the validation reasons listed per request: `NotLoggedOn` (no open session, or it is closing), `IngressFull` (the venue's ingress queue is full; retry), `RunEnded` (the run ended before the request was processed), `SessionNotOpen`.
+
+```json
+{"type":"edgeReject","refTemplate":"cancelOrder","reqRef":"44","clOrdId":"0","orderId":"5001","reason":"RunEnded","text":""}
+```
+
+### sessionClosed
+
+The session ended. Adds:
+
+| Field | Type | Description |
+|---|---|---|
+| `closeReason` | string | `logout`, `disconnect`, `heartbeatTimeout`, `slowConsumer`, `operator`. |
+| `cancelled` | `u32` | Orders cancelled by cancel on disconnect. |
+
+Sent to the connection when its session closes while the connection is still usable (`closeSession`, an operator close). A session lost with its connection (dropped socket, heartbeat timeout, slow consumer) is closed by the venue all the same; its `sessionClosed` appears in a later replay.
+
+### replayGap
+
+Reports before `oldest` (`u64`) are no longer kept; the replay starts at `oldest`.
+
+### replayComplete
+
+The replay is done.
+
+| Field | Type | Description |
+|---|---|---|
+| `through` | `u64` | Last `acctSeq` sent. |
+| `latest` | `u64` | Last `acctSeq` in the store when the replay ended. If `through` is below it, live reports carry the rest. |
+
+### triggerAccepted
+
+The trigger is armed. Carries the common fields (`session` is the owner), `reqRef`, `reqSession` and the trigger row: `triggerId` (`u64`), `clOrdId`, `session`, `instrument`, `side`, `qty`, `source`, `op`, `level`, `ordType`, `price`, `tif`, `reduceOnly`, `oco`, as in [`GET /triggers`](/rest/account/#get-triggers).
+
+```json
+{"type":"triggerAccepted","acctSeq":"21","seq":"340","index":2,"t":"1806048000000000000","session":3,"replayed":false,"reqRef":"15","reqSession":3,"triggerId":"4","clOrdId":"77","instrument":42,"side":"sell","qty":"2","source":"mark","op":"atOrBelow","level":"95000","ordType":"limit","price":"94000","tif":"ioc","reduceOnly":true,"oco":"9"}
+```
+
+### triggerRejected
+
+Adds `reqRef`, `reqSession`, `clOrdId` and `reason`: `unknownAccount`, `unknownInstrument`, `invalid`, `duplicateClOrdId`, `unknownTrigger`, `notOwner`, `session`, `quantityOutOfRange`.
+
+### triggerFired
+
+Adds `triggerId`, `clOrdId` (the child's, equal to the trigger's) and `qty` (the child's quantity; a reduce only child is clipped to the position).
+
+### triggerCancelled
+
+Adds `reqRef` and `reqSession` (`"0"` and `0` unless it answers a `cancelTrigger`), `triggerId` and `reason`: `requested`, `liquidation`, `reduceOnly`, `oco`, `expired`, `sessionClosed`.
+
+### triggerDeferred
+
+Adds `triggerId`. The trigger's condition was met but the per input cascade cap was reached; it fires at the next input.
+
+### adlClose
+
+Part of a position was closed by auto deleveraging. `session` is `0`.
+
+| Field | Type | Description |
+|---|---|---|
+| `instrument` | `u32` | Instrument id. |
+| `side` | string | Side of the position before the close. |
+| `lots` | `u64` | Lots closed. |
+| `position` | `i64` | Position after the close, lots. |
+| `cash` | `i128` | Gross cash of the close, quanta, signed. |
+| `atMark` | bool | Closed at the mark price. |
+
+### liquidationStatus
+
+The account entered or left liquidation.
+
+| Field | Type | Description |
+|---|---|---|
+| `state` | string | `started` or `ended`. |
+| `outcome` | string | `none` on `started`; on `ended`: `recovered`, `open`, `uncovered`, `planUnavailable`, `closedCovered`, `closedByAdl`. |
+
+## Book reject codes
+
+`orderRejected` with `reason` `BookRefused` names the book's refusal in `subCode` and `text`:
+
+| `subCode` | `text` | | `subCode` | `text` |
+|---|---|---|---|---|
+| 1 | `KillSwitchActive` | | 14 | `ReserveResidualWouldBeDiscarded` |
+| 2 | `RiskMaxOpenOrders` | | 15 | `MatchAborted` |
+| 3 | `RiskMaxNotional` | | 16 | `CapacityExceeded` |
+| 4 | `RiskPriceBand` | | 17 | `CounterExhausted` |
+| 5 | `PostOnlyWouldCross` | | 18 | `FeeOverflow` |
+| 6 | `SelfTradePrevention` | | 19 | `NotionalOverflow` |
+| 7 | `InvalidPrice` | | 20 | `ModifyRolledBack` |
+| 8 | `InvalidQuantity` | | 21 | `ModifyOrderLost` |
+| 9 | `InvalidPriceLevel` | | 22 | `RiskRejectedAfterTrades` |
+| 10 | `OrderSizeOutOfRange` | | 23 | `StopOrdersUnsupported` |
+| 11 | `MissingUserId` | | 24 | `StopWouldTrigger` |
+| 12 | `DuplicateOrderId` | | 25 | `InvalidStopTerms` |
+| 13 | `InsufficientLiquidity` | | other | `Other` |
+
+## Sequencing and recovery
+
+- Reports of one session arrive in `acctSeq` order. `acctSeq` counts every report of the account, so reports of other sessions leave gaps in what one session sees; that is not a loss.
+- Reports are events. The [account view](/websocket/account/) is the state; on one connection a report is written before the view update it causes.
+- A session does not survive its connection. After a reconnect, open a new session, then `reportReplayRequest` from your last applied `acctSeq` + 1. Before resending an order whose ack you did not see, look for its `clOrdId` under the old session in the replay: a resend in the new session is a new order.
+- At the end of a run, requests admitted but not yet processed get `edgeReject` `RunEnded`, then the connection receives `runEnded` and closes.
+- No request rate limit is applied by the server; the venue's admission checks can still reject with `RateLimited`.
