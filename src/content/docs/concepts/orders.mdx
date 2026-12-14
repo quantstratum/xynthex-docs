@@ -1,0 +1,209 @@
+---
+title: "Orders"
+description: "Order types, time in force, trigger orders (stops, take profit, OCO), reduce only, self-trade prevention, cancel and replace, and the report flow."
+sidebar:
+  order: 6
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Orders are sent inside an order session (see [Runs and sessions](/concepts/runs-and-sessions/#order-sessions)) on WebSocket, FIX 4.4 or SBE. The rules on this page are the venue's and apply to every gateway; examples use the WebSocket JSON frames.
+
+## Order types
+
+| Type | WebSocket `ordType` | FIX `OrdType (40)` | Price | Behavior |
+|---|---|---|---|---|
+| Limit | `limit` | `2` | Required, in ticks (FIX: decimal on the tick) | Matches at the limit or better; the remainder follows the time in force |
+| Market | `market` | `1` | `"0"` (FIX: no `Price`) | Converted to an IOC limit at the best opposite price plus (buy) or minus (sell) the collar of 1,000 ticks (10.00 USDC), read when the order is applied |
+
+A market order with no opposite side in the book is rejected with `NoOppositePrice`; one whose collared limit would overflow is rejected with `CollarOverflow`. A market sell's limit is at least 1 tick. Fills of a market order never go beyond the collar; any remainder is canceled (`iocRemainder`).
+
+There are no post only, iceberg (`MaxFloor`), day or good till date orders. FIX `ExecInst (18) = 6`, `MaxFloor (111)` and `TimeInForce (59)` `0` or `6` are refused with `Unsupported`.
+
+## Time in force
+
+| TIF | WebSocket `tif` | FIX `TimeInForce (59)` | Behavior |
+|---|---|---|---|
+| Good till cancel | `gtc` | `1` (default) | Rests until filled or canceled, or the run ends |
+| Immediate or cancel | `ioc` | `3` | Fills what it can now; the remainder is canceled with `iocRemainder`. With nothing to match it is rejected (`BookRefused:InsufficientLiquidity`) |
+| Fill or kill | `fok` | `4` | Fills completely now or is rejected |
+
+A market order ignores `tif`.
+
+## Order size
+
+Quantity is a whole number of lots in `[minQty, maxQty]` of the instrument (1 to 1,000,000 lots in 1.0.0), else `QuantityOutOfRange`. One exception, the **dust close**: an order below `minQty` is accepted when it is immediate (market, IOC or FOK), reduces the account's position on that instrument, and is no larger than the position. It closes a remainder smaller than one minimum order. A replace always applies the plain `[minQty, maxQty]` range.
+
+## Placing an order (WebSocket)
+
+~~~json
+{"type":"newOrder","reqId":"1","clOrdId":"1001","instrument":6,"side":"buy","qty":"2","ordType":"limit","price":"123450","tif":"gtc"}
+~~~
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `reqId` | integer string (u64) | yes | Request id, echoed as `reqRef` in the answer. Make it unique per connection |
+| `clOrdId` | integer string (u64) | yes | Client order id, `1` to 18446744073709551615. Unique per session for the whole run, even after the order ends |
+| `instrument` | integer (u32) | yes | Instrument id of this run |
+| `side` | string | yes | `buy` or `sell` |
+| `qty` | integer string | yes | Lots, above 0 |
+| `ordType` | string | yes | `limit` or `market` |
+| `price` | integer string | yes | Limit in ticks; `"0"` for market |
+| `tif` | string | yes | `gtc`, `ioc` or `fok` |
+
+Unknown fields are refused. Field errors detected by the gateway are answered with `edgeReject` and never reach the venue:
+
+| Condition | Reason |
+|---|---|
+| `clOrdId` is `0` | `InvalidClOrdId` |
+| `side`, `ordType` or `tif` not one of the values above | `Unsupported` |
+| `qty` is `0` | `InvalidQuantity` |
+| Market order with a non zero `price` | `InvalidPrice` |
+| No open session | `NotLoggedOn` |
+
+~~~json
+{"type":"edgeReject","refTemplate":"newOrder","reqRef":"1","clOrdId":"0","orderId":"0","reason":"InvalidClOrdId","text":""}
+~~~
+
+## Reports
+
+Every order produces a sequence of reports. Each report carries:
+
+| Field | Type | Description |
+|---|---|---|
+| `acctSeq` | integer string | Per account report sequence, from 1, contiguous in a replay |
+| `seq` | integer string | Venue input sequence that produced the report |
+| `index` | integer | Position of the output within that input |
+| `t` | integer string | Simulated time, ns |
+| `session` | integer | Session that owns the order (0 for the venue's own actions) |
+| `replayed` | boolean | `true` in a report replay |
+| `orderId` | integer string | Venue order id (`"0"` when the order was rejected) |
+| `clOrdId` | integer string | Client order id |
+| `instrument`, `side` | | As sent |
+| `cumQty` | integer string | Lots filled so far |
+| `cumCash` | signed integer string | Cash of the fills so far, quanta; negative for a buy |
+| `leaves` | integer string | Lots still open |
+| `status` | string | `new`, `partiallyFilled`, `filled`, `cancelled`, `rejected` or `replaced` |
+
+| Report | Extra fields | Meaning |
+|---|---|---|
+| `orderAccepted` | `reqRef`, `reqSession`, `limit` (ticks; the collared limit for a market order) | The order entered the venue |
+| `orderRejected` | `reqRef`, `reqSession`, `reason`, `subCode`, `text` | Refused; nothing rests |
+| `fill` | `tradeId`, `liquidity` (`maker` or `taker`), `price`, `qty`, `fee` | One execution |
+| `orderDone` | `terminal` (`filled` or `cancelled`), `cancelReason` | The order is finished |
+| `orderReplaced` | `reqRef`, `reqSession`, `price`, `qty` | Replace applied |
+| `replaceRejected` | `reqRef`, `reqSession`, `reason`, `subCode` | Replace refused; the order is unchanged unless it ended |
+| `cancelRejected` | `reqRef`, `reqSession`, `reason` | Cancel refused |
+
+A normal flow for a crossing limit order: `orderAccepted`, then one `fill` per execution, then `orderDone` when nothing is left open.
+
+`cancelReason` values: `requested`, `iocRemainder`, `engineAbort`, `residualRefused`, `selfTradePrevention`, `massCancel`, `liquidation`, `autoDeleverage`, `replaceRejected`, `sessionClose`; `null` when `terminal` is `filled`.
+
+`reqRef` is `"0"` on reports for requests sent over another gateway (FIX or SBE) or by the venue.
+
+## Cancel
+
+~~~json
+{"type":"cancelOrder","reqId":"2","by":"orderId","orderId":"41873","clOrdId":"0"}
+~~~
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `reqId` | integer string | yes | Request id |
+| `by` | string | yes | `orderId` or `clOrdId` |
+| `orderId` | integer string | yes | The order id when `by` is `orderId`, else `"0"` |
+| `clOrdId` | integer string | yes | The order's `clOrdId` when `by` is `clOrdId`, else `"0"` |
+
+- By `clOrdId` you can name only orders of your own session; a `clOrdId` the session never had accepted is `UnknownOrderRef` (edge reject).
+- By `orderId` you can cancel any order of the account, including one left by an earlier session with cancel on disconnect off.
+- Cancels are accepted while the instrument is `Halted`.
+- Refusals: `cancelRejected` with `UnknownOrder` (already finished or never existed), `NotOwner` (another account's order) or `SessionNotOpen`.
+
+## Replace
+
+~~~json
+{"type":"replaceOrder","reqId":"3","by":"clOrdId","orderId":"0","clOrdId":"1001","price":"123400","qty":"1"}
+~~~
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `reqId`, `by`, `orderId`, `clOrdId` | | yes | As for cancel |
+| `price` | integer string | yes | New limit, ticks |
+| `qty` | integer string | yes | New **open** quantity in lots (not the total ordered quantity) |
+
+| Change | Effect on priority |
+|---|---|
+| Same price, smaller `qty` | Sized down in place; keeps its queue position |
+| Same price, same `qty` | No change |
+| New price or larger `qty` | Canceled and added again with the same `orderId`, at the back of the queue; may trade at once like a new order |
+
+Only the session that owns an order can replace it. A `qty` of `0` is refused (`ZeroQuantity`); cancel instead. If the venue refuses the order at its new terms before any fill, the replace is rejected and the order ends with `cancelReason: "replaceRejected"`. Side, instrument, type and time in force cannot change. On FIX, `OrderQty (38)` of an Order Cancel/Replace Request is also the new open quantity.
+
+## Self-trade prevention
+
+Self-trade prevention is always on, per account, on every instrument, in **cancel taker** mode: when an incoming order would match a resting order of the same account, the incoming order is canceled at that point with `cancelReason: "selfTradePrevention"`. Fills it made against other accounts before that stand. If it is stopped before any fill, it is rejected with `BookRefused:SelfTradePrevention`. The resting order is untouched. Two sessions of the same account count as one identity.
+
+## Trigger orders
+
+A trigger rests in the venue until a watched value crosses its level, then sends a **child** order. Triggers implement stop loss, stop limit, take profit and market if touched orders.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `reqId` | integer string | yes | Request id |
+| `clOrdId` | integer string | yes | Client id of the trigger; the child uses it when it fires. Shares the session's `clOrdId` space with orders |
+| `instrument`, `side`, `qty` | | yes | Of the child; `qty` in `[minQty, maxQty]` |
+| `source` | string | yes | `last` (trade price), `mark` or `index` |
+| `op` | string | yes | `atOrAbove` or `atOrBelow` |
+| `level` | integer string | yes | Trigger level, ticks, above 0 |
+| `ordType` | string | yes | Child type: `market` or `limit` |
+| `price` | integer string | yes | Child limit, ticks; `"0"` for market |
+| `tif` | string | yes | Child time in force; `""` (empty) for market |
+| `reduceOnly` | boolean | yes | Child may only reduce the position (see below) |
+| `oco` | integer string | yes | One cancels other group; `"0"` for none |
+
+~~~json
+{"type":"placeTrigger","reqId":"4","clOrdId":"2001","instrument":6,"side":"sell","qty":"2","source":"mark","op":"atOrBelow","level":"118000","ordType":"market","price":"0","tif":"","reduceOnly":true,"oco":"7"}
+~~~
+
+Common forms, for a long position:
+
+| Order | `side` | `op` | Child |
+|---|---|---|---|
+| Stop loss | `sell` | `atOrBelow` | `market` |
+| Stop limit | `sell` | `atOrBelow` | `limit` |
+| Take profit (market if touched) | `sell` | `atOrAbove` | `market` |
+| Take profit limit | `sell` | `atOrAbove` | `limit` |
+
+Pair a stop loss and a take profit with the same non zero `oco` to make a TP/SL bracket: when one fires, the other is canceled (`reason: "oco"`). OCO groups are per session.
+
+**Evaluation.** Triggers are evaluated after each venue input, against the values that input produced: `last` against the highest (for `atOrAbove`) or lowest (for `atOrBelow`) trade price of the input on the instrument, `mark` against each mark update, `index` against each index update. Nothing is evaluated on wall time. A trigger on an instrument that is not `Active` stays resting. One input fires at most 64 triggers; the rest are reported `triggerDeferred` and fire first at the next input. The fills of a child can fire further triggers.
+
+**Reduce only.** At fire time the child's quantity is clipped to the position it closes. With the position flat or on the child's side, no child is sent and the trigger is canceled with `reason: "reduceOnly"`. The clip ignores other resting orders. Plain orders have no reduce only flag.
+
+**Margin.** No collateral is reserved for a resting trigger. The child is checked like any order when it fires; if it is refused, the trigger ends with `triggerFired` followed by `orderRejected`.
+
+Trigger reports:
+
+| Report | Fields | Meaning |
+|---|---|---|
+| `triggerAccepted` | `reqRef` and the trigger row (`triggerId`, `clOrdId`, `session`, all fields above) | Resting |
+| `triggerRejected` | `reqRef`, `clOrdId`, `reason` | Refused: `unknownAccount`, `unknownInstrument`, `invalid` (zero values, expired instrument, out of range), `duplicateClOrdId`, `unknownTrigger`, `notOwner`, `session`, `quantityOutOfRange` |
+| `triggerFired` | `triggerId`, `clOrdId`, `qty` (child quantity after any clip) | Child sent; its reports follow under the same `clOrdId` |
+| `triggerCancelled` | `reqRef`, `triggerId`, `reason` | `requested`, `liquidation`, `reduceOnly`, `oco`, `expired`, `sessionClosed` |
+| `triggerDeferred` | `triggerId` | Crossed past the per input cap; fires at the next input |
+
+Cancel a trigger by its client id:
+
+~~~json
+{"type":"cancelTrigger","reqId":"5","clOrdId":"2001"}
+~~~
+
+A trigger cannot be replaced; cancel it and place a new one. Triggers are canceled when their session closes (always), when their instrument expires, and when the account enters liquidation.
+
+### Triggers on FIX and SBE
+
+On FIX, a New Order Single with `OrdType (40)` `3` (stop), `4` (stop limit) or `J` (market if touched) is a trigger: `StopPx (99)` is the level, `TriggerSource (20019)` is `1` last (default), `2` mark or `3` index, and `ExecInst (18) = E` makes it reduce only. The direction follows from type and side: a stop or stop limit buy triggers at or above, a sell at or below; `J` the reverse. FIX has no OCO. On SBE, use `PlaceTrigger` (105) and `CancelTrigger` (106).
+
+<Aside type="note">
+Order ids, `clOrdId` uniqueness and trigger ids are per run. A new run starts with no orders and no triggers.
+</Aside>

@@ -1,0 +1,172 @@
+---
+title: "Runs and sessions"
+description: "The run lifecycle (starting, live, sealing, ended), what clients see and must do at each step, order sessions, heartbeats and cancel on disconnect."
+sidebar:
+  order: 5
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+## Runs
+
+A **run** is one recorded stretch of the market with its own instruments, books, accounts and orders. On the public venue a run lasts 1,200 seconds of simulated time at speed `k = 1`, so about 20 minutes of wall time, and the next run starts as soon as the previous one has been closed.
+
+Every run has a `runId` (a UUID string). It is in the WebSocket `welcome`, in `GET /api/v1/run` and in `GET /api/v1/status`. A new `runId` means everything run scoped has been reset.
+
+### What carries over between runs
+
+| Carries over | Starts fresh |
+|---|---|
+| The simulated clock (the next run starts where the previous one ended) | Instruments and their ids |
+| The index level (the fundamental) | Order books, orders and triggers |
+| Accounts, profiles and API keys (in the account service) | Balances, positions and deposits |
+| | Order sessions and sequence numbers |
+
+### Phases
+
+`phase` in `runStatus` and `GET /api/v1/status`:
+
+| Phase | Meaning | Order entry |
+|---|---|---|
+| `starting` | The run is being set up | Refused with `IngressFull:hub`; retry |
+| `live` | The run takes inputs | Open |
+| `sealing` | The run reached its end and is being closed | Refused with `RunEnded:sealing` |
+| `ended` | The run is closed | Refused with `RunEnded` |
+
+After `ended`, the venue verifies the closed run in the background by replaying its recorded inputs. The outcome is reported for the **previous** run in `previous.verification`: `verifying`, `verified` (with `outputHash`), `mismatch` or `unverifiable` (with a `reason`). `verifyMismatch` and `verifyUnverifiable` count past runs in those states.
+
+### Run status
+
+`GET /api/v1/status` is public. The same fields are sent on WebSocket as `runStatus` after the `welcome` and whenever they change.
+
+| Field | Type | Description |
+|---|---|---|
+| `runId` | string | The current run (REST only; on WebSocket it is in `welcome`) |
+| `phase` | string | `starting`, `live`, `sealing` or `ended` |
+| `sealed` | boolean | The run has been closed |
+| `k` | decimal string | Simulated seconds per wall second |
+| `t` | integer string | Simulated time the run has reached, ns |
+| `startT`, `endT` | integer string | Simulated start and planned end, ns |
+| `startWall` | integer string | Wall time the run started taking inputs, Unix ns |
+| `endWall` | integer string | Wall time the run ended, or the current estimate of its end, Unix ns |
+| `previous` | object | `runId`, `verification`, and `outputHash` or `reason` of the run before this one |
+| `verifyMismatch`, `verifyUnverifiable` | integer | Past runs whose verification failed or could not complete |
+| `lagNs`, `lateCount` | integer string | WebSocket only: how far the venue runs behind its schedule, and how many steps ran late |
+
+~~~bash
+curl -s https://xynthex.quantstratum.com/api/v1/status
+~~~
+
+~~~json
+{"runId":"5cbd807e-4399-5701-a74c-76a4774406dc","phase":"live","sealed":false,"k":"1","t":"1799057312480000000","startT":"1799056800000000000","endT":"1799058000000000000","startWall":"1797270133559192963","endWall":"1797271333559192963","previous":{"runId":"d639c3f2-0f5e-5b6f-9a8e-2c4f1f0d7b11","verification":"verifying"},"verifyMismatch":0,"verifyUnverifiable":0,"history":{"state":"ok","written":"3354","dropped":"0","failed":null,"skipped":"0","restartStreak":"0"}}
+~~~
+
+Values are illustrative. Time remaining in the run, in wall time, is `(endWall − now)`; in simulated time, `endT − t`.
+
+### The end of a run
+
+When a run reaches `endT`:
+
+1. The venue stops taking inputs. `runStatus` moves to `sealing`; new requests are refused with `RunEnded:sealing`.
+2. Every WebSocket connection receives `{"type":"runEnded","feedSeq":"..."}` and is closed. FIX and SBE connections end with the run; SBE order entry sends `OrderRunEnded` (template 124), then Terminate.
+3. Open orders, triggers and positions end with the run. No cancel reports are sent for them.
+
+What a client must do:
+
+1. Treat `runEnded` (or a close during `sealing`) as the end of all run scoped state: drop books, orders, positions and the symbol to id map.
+2. Reconnect with backoff (for example 1 s doubling to 30 s, with jitter) until authentication succeeds and the `welcome` carries a new `runId`. Poll `GET /api/v1/status` to know when the next run is `live`.
+3. Resolve symbols to ids again, subscribe again, open a new order session and place orders again.
+
+### Accounts in a new run
+
+An account is opened in a run when the account service admits it: when the account is created, when you sign in, and each time the web application starts a trading session. The account then starts the run with the starting balances (10,000,000 USDC and 100 XYZ).
+
+Until the account has been admitted into the current run, `openSession` (and a FIX Logon or SBE Establish) is refused with `UnknownAccount`, and account scoped REST endpoints answer `NotExternal`. A program that runs on its own across runs should, on `UnknownAccount`, have the account opened again (sign in to or reload the web application) and retry with backoff.
+
+## Order sessions
+
+Order entry happens inside an **order session**. Market data and the account view need none.
+
+| Gateway | Opens with | Closes with |
+|---|---|---|
+| WebSocket | `openSession` after `welcome` | `closeSession`, or the connection closing |
+| FIX 4.4 | Logon | Logout, or the connection closing |
+| SBE | FIXP Establish | FIXP Terminate, or the connection closing |
+
+- One session per WebSocket connection; a second `openSession` is refused with `SessionLimit`.
+- Each account may have 1 (Retail) or 2 (Market Maker) sessions open at once, across all gateways; see [Accounts and API keys](/concepts/accounts-and-keys/#profiles).
+- If the venue does not confirm an open within 10 seconds, the open is refused (`IngressFull:hub` on WebSocket, `SessionLimit` on FIX and SBE). Retry.
+- Session ids are assigned per run from 1 and appear as `session` on every report.
+
+### Opening a WebSocket session
+
+~~~json
+{"type": "openSession", "id": 3, "cod": "on"}
+~~~
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer (u32) | yes | Client chosen id, echoed on an error |
+| `cod` | string | yes | Cancel on disconnect: `accountDefault`, `on` or `off` |
+
+Answer:
+
+~~~json
+{"type":"sessionInfo","session":1,"account":100000,"cod":"on","cashDecimals":6,"xyzQuantum":"0.001"}
+~~~
+
+or `{"type":"error","id":3,"reason":"<reason>"}` with `SessionLimit`, `UnknownAccount`, `NotExternal`, `IngressFull:hub`, `RunEnded` or `RunEnded:sealing`. An order frame sent before `sessionInfo` is answered with `NotLoggedOn`.
+
+### Closing
+
+`{"type":"closeSession"}` closes the session after every request sent before it has been answered (at most 2 seconds), then the server sends:
+
+~~~json
+{"type":"sessionClosed","acctSeq":"9","seq":"60231","index":0,"t":"1799057000000000000","session":1,"replayed":false,"closeReason":"logout","cancelled":2}
+~~~
+
+| `closeReason` | Cause |
+|---|---|
+| `logout` | The client closed the session |
+| `disconnect` | The connection closed or failed |
+| `heartbeatTimeout` | The client stopped answering heartbeats |
+| `slowConsumer` | The client did not read fast enough and its outbound queue filled |
+| `operator` | Closed by the venue operator |
+
+`cancelled` counts the orders canceled by cancel on disconnect.
+
+### Cancel on disconnect
+
+When a session with cancel on disconnect **on** closes, for any of the reasons above, the venue cancels every resting order the session placed, with `cancelReason: "sessionClose"`. With it **off**, the orders stay on the book; a later session of the same account can cancel them by `orderId`.
+
+Whatever the setting, a closed session's open **triggers** are always canceled (`triggerCancelled` with `reason: "sessionClosed"`).
+
+The account default is on. A session sets it with `cod` (WebSocket), `CancelOnDisconnect (20001)` (FIX) or `cod` in `Credentials` (SBE).
+
+### Heartbeats and liveness
+
+| Gateway | Rule |
+|---|---|
+| WebSocket | The server sends `heartbeat` market data frames every `heartbeatMs` (1,000 ms) when nothing else was sent. While an order session is open it also sends WebSocket pings; if nothing at all is received from the client for 3 heartbeat intervals, the session closes with `heartbeatTimeout`. Standard WebSocket libraries answer pings automatically. |
+| FIX | `HeartBtInt (108)` chosen at Logon, 1 to 120 seconds; standard FIX TestRequest and Heartbeat rules apply. |
+| SBE order entry | FIXP keepalive (`Sequence` or `UnsequencedHeartbeat`); a lapse closes the session with `heartbeatTimeout`. |
+
+A market data client should treat 3 missed heartbeat intervals as a stale stream and reconnect.
+
+### Slow consumers
+
+Each connection has an outbound queue of 8,192 messages. A client that does not read fast enough fills it and is disconnected (`slowConsumer`). Read continuously, and process messages off the reading thread.
+
+### Recovering reports
+
+Order reports are numbered per account by `acctSeq`. After a reconnect within the same run, ask for the reports you missed:
+
+~~~json
+{"type": "reportReplayRequest", "reqId": "10", "from": "42"}
+~~~
+
+The server resends reports with `acctSeq >= from` marked `replayed: true`, at most 1,000 per request, then `replayComplete {through, latest}`. If the oldest requested report is no longer kept, it first sends `replayGap {oldest}`. Request again from `through + 1` while `through < latest`. FIX and SBE have the same replay; see their sections.
+
+<Aside type="caution">
+Report sequence numbers, order ids and session ids are per run. Never replay into a new run.
+</Aside>
