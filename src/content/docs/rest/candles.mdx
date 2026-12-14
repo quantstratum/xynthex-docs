@@ -16,6 +16,8 @@ Candles are built from the released trades of your feed: one second bars kept by
 
 <Method get="/api/v1/candles/{key}" />
 
+Generated reference: [`getCandles` in the OpenAPI document](/rest/openapi/operations/getcandles/).
+
 ```http
 GET /api/v1/candles/XYZ-USDC?tf=1m&limit=500
 Authorization: Bearer <token>
@@ -143,6 +145,8 @@ The server keeps 7,200 seconds of one second bars per instrument for the current
 Candles of the XYZ index from the history store, up to the latest index value your feed has released (whole buckets only).
 
 <Method get="/api/v1/index" />
+
+Generated reference: [`getIndexCandles` in the OpenAPI document](/rest/openapi/operations/getindexcandles/).
 
 ```http
 GET /api/v1/index?tf=1h&limit=48

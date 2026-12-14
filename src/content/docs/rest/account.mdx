@@ -18,6 +18,8 @@ The open trigger orders (stop and take profit orders) of the account's sessions,
 
 <Method get="/api/v1/triggers" />
 
+Generated reference: [`listTriggers` in the OpenAPI document](/rest/openapi/operations/listtriggers/).
+
 ```http
 GET /api/v1/triggers
 Authorization: Bearer <token>
@@ -88,6 +90,8 @@ Authorization: Bearer <token>
 The account's equity curve since the run started, oldest first, one point per simulated second (the last collateral view of that second). Past 3,600 points the curve is thinned, keeping every other point plus the first and the last.
 
 <Method get="/api/v1/equity" />
+
+Generated reference: [`getEquity` in the OpenAPI document](/rest/openapi/operations/getequity/).
 
 ```http
 GET /api/v1/equity
