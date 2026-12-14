@@ -1,0 +1,224 @@
+---
+title: FIX order entry
+description: NewOrderSingle, OrderCancelRequest, OrderCancelReplaceRequest, trigger orders and SecurityListRequest on the FIX 4.4 gateway, with every tag and value accepted.
+sidebar:
+  order: 2
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+All messages on this page go from the client to the server after a successful [Logon](/fix/session/). Answers are described in [Execution reports](/fix/execution-reports/).
+
+## Supported messages
+
+| MsgType | Message | Purpose |
+|---|---|---|
+| `D` | NewOrderSingle | New limit or market order, or a trigger (stop, stop limit, take profit) |
+| `F` | OrderCancelRequest | Cancel an order or a trigger |
+| `G` | OrderCancelReplaceRequest | Change the price and open quantity of a limit order |
+| `x` | SecurityListRequest | Instrument definitions, optionally with updates |
+| `U1` | AccountReportRequest | Replay of account reports, see [replay](/fix/execution-reports/#account-report-replay) |
+
+Any other application message type is answered with `BusinessMessageReject (35=j)`, `BusinessRejectReason (380)=3`, `Text (58)=Unsupported`.
+
+<Aside type="caution">
+There is no mass cancel: `OrderMassCancelRequest (q)` is not supported. `OrderStatusRequest (H)` and `OrderMassStatusRequest (AF)` are not supported either; use [AccountReportRequest (U1)](/fix/execution-reports/#account-report-replay) to rebuild order state.
+</Aside>
+
+## Common rules
+
+### Identifiers
+
+| Field | Rule | Reject when broken |
+|---|---|---|
+| `ClOrdID (11)` | Decimal integer from 1 to 18446744073709551615: digits only, no sign, no leading zero, at most 20 digits | `InvalidClOrdId` |
+| `Account (1)` | Optional. When present it must equal your account id | `SessionAccountMismatch` |
+| Instrument | `Symbol (55)`, or `SecurityID (48)` with `SecurityIDSource (22)=8`, or both. When both are sent they must name the same instrument. `48` without `22=8` is refused | `UnknownInstrument` |
+
+A `ClOrdID` is unique per session among live names: an open order's current name, a name waiting for the venue, or an open trigger's name. Reusing one is `DuplicateClOrdId`.
+
+Symbols follow the instrument kind: `XYZ-USDC` (spot), `XYZ-PERP` (perpetual), `XYZ-YYYYMMDD` (future), `XYZ-YYYYMMDD-STRIKE-C` or `-P` (option). Instrument ids, ticks and lots come from [SecurityListRequest](#securitylistrequest-x).
+
+### Prices and quantities
+
+| Field | Format | Unit |
+|---|---|---|
+| `Price (44)`, `StopPx (99)` | Positive decimal: digits, optionally a point and digits. No sign, exponent, grouping, spaces, leading or trailing point. Must be an exact multiple of the instrument's tick (`MinPriceIncrement (969)`); trailing zeros are allowed | Quote currency per unit |
+| `OrderQty (38)` | Whole number; a fraction of zeros (`5.00`) is allowed | Lots (`LotSize (20014)` units) |
+
+With a tick of `0.05`, `100.25` is 2005 ticks and is accepted; `100.26` is refused with `InvalidPrice`. `0`, `0.00`, `-1`, `1e3`, `1.`, `.5`, `1,5` and ` 1` are all refused.
+
+### Times
+
+`TransactTime (60)` is required by the dictionary on `D`, `F` and `G` but its value is ignored: the venue timestamps every event in simulated time.
+
+## NewOrderSingle (D)
+
+Direction: client to server. Answer: `ExecutionReport (8)`.
+
+| Tag | Name | Type | Req | Description |
+|---|---|---|---|---|
+| 11 | ClOrdID | String | Y | Client order id, see [identifiers](#identifiers) |
+| 1 | Account | String | N | Your account id |
+| 55 | Symbol | String | C | Instrument symbol. `55` or `48` is required |
+| 48 | SecurityID | String | C | Instrument id |
+| 22 | SecurityIDSource | String | C | `8` (exchange symbol); required with `48` |
+| 54 | Side | char | Y | `1` Buy, `2` Sell |
+| 60 | TransactTime | UTCTimestamp | Y | Ignored |
+| 38 | OrderQty | Qty | Y | Quantity in lots, greater than 0 |
+| 40 | OrdType | char | Y | `1` Market, `2` Limit, `3` Stop, `4` StopLimit, `J` MarketIfTouched (take profit) |
+| 44 | Price | Price | C | Limit price. Required for `40=2` and `40=4`; must be absent for `1`, `3`, `J` |
+| 99 | StopPx | Price | C | Trigger level. Required for `40=3`, `4`, `J` |
+| 59 | TimeInForce | char | N | `1` GoodTillCancel (default), `3` ImmediateOrCancel, `4` FillOrKill |
+| 18 | ExecInst | MultipleValueString | N | Triggers: `E` reduce only. Plain orders: `6` (post only) is refused |
+| 20019 | TriggerSource | int | N | Triggers only: `1` last trade price (default), `2` mark price, `3` index |
+| 111 | MaxFloor | Qty | N | Not supported: any value is refused |
+
+### Order types
+
+| `40` | Kind | `44` | `99` | `59` accepted |
+|---|---|---|---|---|
+| `2` | Limit | Required | Not read | `1`, `3`, `4` or absent |
+| `1` | Market | Must be absent | Not read | `1`, `3`, `4` or absent (no effect) |
+| `3` | Stop: market child | Must be absent | Required | `1` or absent |
+| `4` | StopLimit: limit child | Required (child price) | Required | `1`, `3`, `4` or absent (child TIF) |
+| `J` | Take profit: market child | Must be absent | Required | `1` or absent |
+
+Any other `OrdType` is `Unsupported`.
+
+### Trigger orders
+
+A `D` with `40` = `3`, `4` or `J` places a trigger. The venue holds it and sends the child order when the price chosen by `TriggerSource (20019)` crosses `StopPx (99)`.
+
+| `40` | Buy fires when price is | Sell fires when price is |
+|---|---|---|
+| `3`, `4` (stop) | At or above `99` | At or below `99` |
+| `J` (take profit) | At or below `99` | At or above `99` |
+
+- A trigger's reports carry `OrderID (37)` = `T<id>` (for example `T7`), distinct from order ids.
+- When it fires, the child order is a new order whose reports carry their own `OrderID`.
+- `ExecInst (18)=E` makes the child reduce only, checked when it fires. Any other `ExecInst` value on a trigger is `Unsupported`.
+- Cancel a trigger with `F`, naming `OrderID (37)=T<id>` or `OrigClOrdID (41)` = the trigger's `ClOrdID`. A trigger cannot be replaced: a `G` that names one is refused (`UnknownOrderRef`).
+
+### Edge validation order
+
+The gateway checks a `D` in this order and stops at the first failure: `Account`, `ClOrdID` format, `ClOrdID` duplicate, then (plain orders) instrument, `Side`, `ExecInst` and `MaxFloor`, `TimeInForce`, `OrdType` and `Price`, `OrderQty`; (triggers) instrument, `Side`, `ExecInst` and `MaxFloor`, `StopPx`, child `Price` and `TimeInForce`, `OrderQty`, `TriggerSource`.
+
+| Reject `Text (58)` | Cause |
+|---|---|
+| `SessionAccountMismatch` | `Account (1)` is not your account |
+| `InvalidClOrdId` | `ClOrdID` is not a valid id |
+| `DuplicateClOrdId` | `ClOrdID` is live, pending or names an open trigger |
+| `UnknownInstrument` | Instrument not listed, ids disagree, or `48` without `22=8` |
+| `Unsupported` | `Side`, `OrdType`, `TimeInForce`, `ExecInst`, `TriggerSource` or `MaxFloor` not supported |
+| `InvalidPrice` | Price or `StopPx` malformed, zero, off tick, missing when required or present when forbidden |
+| `InvalidQuantity` | `OrderQty` missing, zero, fractional or malformed |
+| `IngressFull` | The venue queue is full or did not answer |
+| `RunEnded` | The run has ended |
+
+The venue itself can then refuse the order, for example `QuantityOutOfRange`, `ZeroPrice`, `NotActive`, `InsufficientCollateral`, `RateLimited`, `NoOppositePrice`, `PriceBand` or `ReduceOnly`. Edge and venue rejects both arrive as `ExecutionReport` with `150=8`; see [rejects](/fix/execution-reports/#rejected-1508).
+
+## OrderCancelRequest (F)
+
+Direction: client to server. Answer: `ExecutionReport` `150=4`, or `OrderCancelReject (9)`.
+
+| Tag | Name | Type | Req | Description |
+|---|---|---|---|---|
+| 11 | ClOrdID | String | Y | Id of this request, same rules as on `D` |
+| 41 | OrigClOrdID | String | Y | Current `ClOrdID` of the order, or the trigger's `ClOrdID` |
+| 37 | OrderID | String | N | Venue order id, or `T<id>` for a trigger. Takes precedence over `41` |
+| 1 | Account | String | N | Your account id |
+| 55 / 48 / 22 | Instrument | | N | Not used to find the order |
+| 54 | Side | char | Y | Required by the dictionary; not used to find the order |
+| 60 | TransactTime | UTCTimestamp | Y | Ignored |
+| 38 | OrderQty | Qty | N | Ignored |
+
+How the order is found:
+
+1. `OrderID (37)` starting with `T` names a trigger of this session; an unknown one is `UnknownOrderRef`.
+2. Any other `OrderID (37)` is used as the order id. It must be numeric (`UnknownOrderRef` otherwise). This lets a session cancel an order placed by another session of the same account, or left by a closed session.
+3. Without `37`, `OrigClOrdID (41)` is looked up among this session's names: an open trigger's name cancels the trigger; otherwise it must be the order's **latest** `ClOrdID` (after a replace, only the new name resolves). Unknown names are `UnknownOrderRef`.
+
+The venue can refuse the cancel with `UnknownOrder`, `NotOwner` or `SessionNotOpen` (`OrderCancelReject`, `434=1`).
+
+## OrderCancelReplaceRequest (G)
+
+Direction: client to server. Answer: `ExecutionReport` `150=5`, or `OrderCancelReject (9)` with `434=2`.
+
+Only the price and the open quantity of a resting limit order can change.
+
+| Tag | Name | Type | Req | Description |
+|---|---|---|---|---|
+| 11 | ClOrdID | String | Y | New name of the order. Must not be live or pending (`DuplicateClOrdId`) |
+| 41 | OrigClOrdID | String | Y | Current `ClOrdID` of the order |
+| 37 | OrderID | String | N | Venue order id; takes precedence over `41` |
+| 1 | Account | String | N | Your account id |
+| 55 / 48 / 22 | Instrument | | Y | The order's instrument; its tick is used to read `Price` |
+| 54 | Side | char | Y | `1` or `2`; must be the order's side |
+| 60 | TransactTime | UTCTimestamp | Y | Ignored |
+| 38 | OrderQty | Qty | Y | New **open** quantity in lots (not the total including fills) |
+| 40 | OrdType | char | Y | `2` |
+| 44 | Price | Price | Y | New limit price, on tick |
+| 59 | TimeInForce | char | N | `1` or absent |
+
+- `OrdType` other than `2` or `TimeInForce` other than `1` is `Unsupported`.
+- Changing the side or the instrument of one of this session's orders is `Unsupported`.
+- `OrderQty=0` passes the edge and is refused by the venue with `ZeroQuantity`.
+- The order is found as for `F` (without the trigger forms). After the replace, the order is known by the new `ClOrdID` only.
+- Venue rejects: `UnknownOrder`, `NotOwner`, `NotActive`, `ZeroQuantity`, `QuantityOutOfRange`, `ZeroPrice`, admission reasons, book reasons, `SessionNotOpen`.
+
+## SecurityListRequest (x)
+
+Direction: client to server. Answer: `SecurityList (y)`; with updates, later `y` and `SecurityStatus (f)`.
+
+| Tag | Name | Type | Req | Description |
+|---|---|---|---|---|
+| 320 | SecurityReqID | String | Y | Request id, echoed in `y` |
+| 559 | SecurityListRequestType | int | Y | `4` (all securities) |
+| 263 | SubscriptionRequestType | char | N | `0` snapshot (default), `1` snapshot and updates |
+
+At most two requests per session are accepted at a time (one served, one waiting). A third is answered at once with `y` `560=1`, `Text=SessionLimit:definitions`. A new `263=1` request replaces the previous subscription.
+
+### SecurityList (y)
+
+| Tag | Name | Description |
+|---|---|---|
+| 320 | SecurityReqID | From the request |
+| 322 | SecurityResponseID | Per session counter from 1 |
+| 560 | SecurityRequestResult | `0` valid, `1` refused |
+| 58 | Text | On `560=1`: `Unsupported` (bad `559` or `263`), `IngressFull`, `SessionLimit:definitions`, `SessionLimit:subscribers` |
+| 393 | TotNoRelatedSym | Number of instruments |
+| 893 | LastFragment | `Y` |
+| 146 | NoRelatedSym | Repeating group, one entry per instrument |
+
+Each `NoRelatedSym` entry, in this order:
+
+| Tag | Name | Description |
+|---|---|---|
+| 55 | Symbol | Symbol |
+| 48 | SecurityID | Instrument id |
+| 22 | SecurityIDSource | `8` |
+| 167 | SecurityType | `FOR` spot, `FUT` future or perpetual, `OPT` option |
+| 762 | SecuritySubType | `SPOT`, `DATED`, `PERP`, `EURO` |
+| 200 | MaturityMonthYear | `YYYYMM`; dated instruments only |
+| 541 | MaturityDate | `YYYYMMDD`; dated instruments only |
+| 202 | StrikePrice | Options only |
+| 201 | PutOrCall | Options only: `1` call, `0` put |
+| 231 | ContractMultiplier | `1` for spot, else the contract size |
+| 711 | NoUnderlyings | `1`; not on spot |
+| 311 | UnderlyingSymbol | Underlying; not on spot |
+| 15 | Currency | Quote currency |
+| 561 | RoundLot | `1`: quantities are counted in lots |
+| 562 | MinTradeVol | Minimum order quantity, lots |
+| 969 | MinPriceIncrement | Tick size |
+| 20014 | LotSize | Size of one lot |
+| 20016 | MaxTradeVol | Maximum order quantity, lots |
+| 326 | SecurityTradingStatus | `17` active, `2` halted or settling, `18` expired |
+
+With `263=1`, a newly listed instrument arrives as a further `y` with one entry, and a status change as `SecurityStatus (f)`:
+
+| Tag | Name | Description |
+|---|---|---|
+| 324 | SecurityStatusReqID | The subscription's `SecurityReqID` |
+| 55, 48, 22 | Instrument | Symbol, id, `8` |
+| 326 | SecurityTradingStatus | `17`, `2` or `18` |

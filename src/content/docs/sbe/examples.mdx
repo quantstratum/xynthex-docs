@@ -1,0 +1,157 @@
+---
+title: SBE examples
+description: Annotated byte layouts of a NewOrder in a SOFH frame, the Credentials payload, and market data MdLogon, Subscribe and Trade frames.
+sidebar:
+  order: 5
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+These frames are built from the schema offsets on the [order entry](/sbe/order-entry/) and [market data](/sbe/market-data/) pages. All SBE fields are little endian; only the SOFH header is big endian.
+
+<Aside type="caution">
+Values are illustrative: account `100000`, instrument id `2` with a tick of `0.5`, and the placeholder `PAYLOAD.SIGNATURE` for the API key token. Use the ids, ticks and lots from `InstrumentDefinition`, and your own token.
+</Aside>
+
+## Order entry: NewOrder (101)
+
+Buy 5 lots of instrument 2 at 201 ticks (100.5 with a tick of 0.5), limit, good till cancel. 53 bytes: SOFH (6), SBE header (8), block (39).
+
+```text
+0000  00 00 00 35 eb 50 27 00 65 00 59 58 03 00 e9 03
+0010  00 00 00 00 00 00 02 00 00 00 00 05 00 00 00 00
+0020  00 00 00 00 c9 00 00 00 00 00 00 00 00 00 00 00
+0030  00 00 00 00 00
+```
+
+| Offset | Bytes | Meaning |
+|---|---|---|
+| 0 | `00 00 00 35` | SOFH Message_Length = 53 (big endian, header included) |
+| 4 | `eb 50` | SOFH Encoding_Type = 0xEB50 |
+| 6 | `27 00` | blockLength = 39 |
+| 8 | `65 00` | templateId = 101 NewOrder |
+| 10 | `59 58` | schemaId = 22617 |
+| 12 | `03 00` | version = 3 |
+| 14 | `e9 03 00 00 00 00 00 00` | clOrdId = 1001 |
+| 22 | `02 00 00 00` | instrument = 2 |
+| 26 | `00` | side = 0 Buy |
+| 27 | `05 00 00 00 00 00 00 00` | qty = 5 lots |
+| 35 | `00` | ordType = 0 Limit |
+| 36 | `c9 00 00 00 00 00 00 00` | price.lo = 201 ticks (100.5 at tick 0.5) |
+| 44 | `00 00 00 00 00 00 00 00` | price.hi = 0 |
+| 52 | `00` | tif = 0 GTC |
+
+On an Idempotent flow this is the next numbered application message; its sequence number comes back as `reqRef` in `OrderAccepted` or `OrderRejected`.
+
+## Order entry: Credentials (100)
+
+The bytes placed in the `credentials` variable data of `Negotiate (1)` and `Establish (5)`: a complete SBE message, header included, 32 bytes for a 17 byte token. In the FIXP message it is preceded by its `uint16` length (32).
+
+```text
+0000  05 00 64 00 59 58 03 00 a0 86 01 00 00 11 00 50
+0010  41 59 4c 4f 41 44 2e 53 49 47 4e 41 54 55 52 45
+```
+
+| Offset | Bytes | Meaning |
+|---|---|---|
+| 0 | `05 00` | blockLength = 5 |
+| 2 | `64 00` | templateId = 100 Credentials |
+| 4 | `59 58` | schemaId = 22617 |
+| 6 | `03 00` | version = 3 |
+| 8 | `a0 86 01 00` | account = 100000 |
+| 12 | `00` | cod = 0 account default |
+| 13 | `11 00` | secret length = 17 |
+| 15 | `50 41 59 4c 4f 41 44 2e 53 49 47 4e ...` | secret = "PAYLOAD.SIGNATURE" (placeholder) |
+
+## Market data: MdLogon (1)
+
+31 bytes: length prefix (4), SBE header (8), empty block, token variable data.
+
+```text
+0000  1b 00 00 00 00 00 01 00 59 58 03 00 11 00 50 41
+0010  59 4c 4f 41 44 2e 53 49 47 4e 41 54 55 52 45
+```
+
+| Offset | Bytes | Meaning |
+|---|---|---|
+| 0 | `1b 00 00 00` | Length prefix = 27 |
+| 4 | `00 00` | blockLength = 0 |
+| 6 | `01 00` | templateId = 1 MdLogon |
+| 8 | `59 58` | schemaId = 22617 |
+| 10 | `03 00` | version = 3 |
+| 12 | `11 00` | token length = 17 |
+| 14 | `50 41 59 4c 4f 41 44 2e 53 49 47 4e ...` | token = "PAYLOAD.SIGNATURE" (placeholder) |
+
+## Market data: Subscribe (4)
+
+Subscribe to instrument 2 (scope 0), request id 7.
+
+```text
+0000  15 00 00 00 05 00 04 00 59 58 03 00 07 00 00 00
+0010  00 04 00 01 00 02 00 00 00
+```
+
+| Offset | Bytes | Meaning |
+|---|---|---|
+| 0 | `15 00 00 00` | Length prefix = 21 |
+| 4 | `05 00` | blockLength = 5 |
+| 6 | `04 00` | templateId = 4 Subscribe |
+| 8 | `59 58` | schemaId = 22617 |
+| 10 | `03 00` | version = 3 |
+| 12 | `07 00 00 00` | requestId = 7 |
+| 16 | `00` | scope = 0 Instruments |
+| 17 | `04 00` | group blockLength = 4 |
+| 19 | `01 00` | numInGroup = 1 |
+| 21 | `02 00 00 00` | instrument = 2 |
+
+## Market data: Trade (12)
+
+A sell taker trades 2 lots at 201 ticks on instrument 2, in release 1200 at simulated time 2026-12-14T12:00:00Z (`1797249600000000000` ns).
+
+```text
+0000  4d 00 00 00 45 00 0c 00 59 58 03 00 b0 04 00 00
+0010  00 00 00 00 00 80 b6 2c fd 1c f1 18 02 00 00 00
+0020  59 01 00 00 00 00 00 00 00 80 b6 2c fd 1c f1 18
+0030  29 23 00 00 00 00 00 00 c9 00 00 00 00 00 00 00
+0040  00 00 00 00 00 00 00 00 02 00 00 00 00 00 00 00
+0050  01
+```
+
+| Offset | Bytes | Meaning |
+|---|---|---|
+| 0 | `4d 00 00 00` | Length prefix = 77 (little endian, prefix excluded) |
+| 4 | `45 00` | blockLength = 69 |
+| 6 | `0c 00` | templateId = 12 Trade |
+| 8 | `59 58` | schemaId = 22617 |
+| 10 | `03 00` | version = 3 |
+| 12 | `b0 04 00 00 00 00 00 00` | feedSeq = 1200 |
+| 20 | `00 80 b6 2c fd 1c f1 18` | releaseT = 1797249600000000000 ns |
+| 28 | `02 00 00 00` | instrument = 2 |
+| 32 | `59 01 00 00 00 00 00 00` | instSeq = 345 |
+| 40 | `00 80 b6 2c fd 1c f1 18` | eventT = 1797249600000000000 ns |
+| 48 | `29 23 00 00 00 00 00 00` | tradeId = 9001 |
+| 56 | `c9 00 00 00 00 00 00 00` | price.lo = 201 ticks |
+| 64 | `00 00 00 00 00 00 00 00` | price.hi = 0 |
+| 72 | `02 00 00 00 00 00 00 00` | qty = 2 lots |
+| 80 | `01` | takerSide = 1 Sell |
+
+## Decoding prices and cash
+
+```python
+import struct
+
+def ticks128(buf: bytes, off: int) -> int:
+    lo, hi = struct.unpack_from("<QQ", buf, off)
+    return (hi << 64) | lo
+
+def quanta128(buf: bytes, off: int) -> int:
+    lo, hi = struct.unpack_from("<Qq", buf, off)
+    return (hi << 64) + lo
+
+def dec128(buf: bytes, off: int):
+    from decimal import Decimal
+    lo, hi, scale = struct.unpack_from("<QqB", buf, off)
+    return Decimal((hi << 64) + lo).scaleb(-scale)
+```
+
+Price = `ticks128(...) * tick`. Cash in USDC = `quanta128(...) / 10**cashDecimals`.

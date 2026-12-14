@@ -1,0 +1,148 @@
+---
+title: FIX session
+description: Connecting, logging on with an API key, heartbeats, sequence numbers, logout and cancel on disconnect for the FIX 4.4 order entry gateway.
+sidebar:
+  order: 1
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+The FIX gateway is a FIX 4.4 acceptor for order entry, instrument definitions and account report replay. Market data is not offered over FIX: use [SBE market data](/sbe/market-data/) or the [WebSocket API](/websocket/connection/).
+
+## Connection
+
+| Item | Value |
+|---|---|
+| Host | `xynthex.quantstratum.com` |
+| Port | `9878` |
+| Transport | TLS over TCP |
+| `BeginString (8)` | `FIX.4.4` |
+| `SenderCompID (49)` | Your CompID, shown in **Account > API Keys** (`ACC<account>`, for example `ACC100000`) |
+| `TargetCompID (56)` | `XYNTHEX` |
+| Message store | None: every connection starts at `MsgSeqNum` 1 in both directions |
+| Validation | Every inbound application message is checked against the [dictionary](/fix/dictionary/) |
+
+A Logon whose `TargetCompID` is not `XYNTHEX` is not answered; the connection is closed. The engine refuses a second concurrent Logon on the same CompID pair, so one SenderCompID carries one session at a time.
+
+## Credentials
+
+Create an API key in **Account > API Keys** on the web. The key is an Ed25519 signed token of the form `<payload>.<signature>` (base64url). The same token authenticates REST, WebSocket, FIX and SBE. See [Accounts and API keys](/concepts/accounts-and-keys/).
+
+| Tag | Name | Value |
+|---|---|---|
+| 553 | Username | Your account id, decimal (for example `100000`) |
+| 554 | Password | The API key token |
+
+The token must be valid for the account in `Username (553)`: not expired, not revoked, with a good signature. The Logon is refused otherwise.
+
+## Logon (35=A)
+
+Direction: client to server, then server to client (acknowledgement).
+
+### Client Logon
+
+| Tag | Name | Type | Req | Description |
+|---|---|---|---|---|
+| 98 | EncryptMethod | int | Y | `0` |
+| 108 | HeartBtInt | int | Y | Heartbeat interval in seconds, `1` to `120` |
+| 141 | ResetSeqNumFlag | Boolean | Y | Must be `Y` |
+| 553 | Username | String | Y | Account id, decimal `u32` |
+| 554 | Password | String | Y | API key token |
+| 20001 | CancelOnDisconnect | Boolean | N | `Y` cancel this session's resting orders when it closes, `N` keep them. Absent: the account default |
+
+The header `MsgSeqNum (34)` must be `1`.
+
+### Logon acknowledgement
+
+The server answers with its own Logon at `MsgSeqNum` 1:
+
+| Tag | Name | Type | Description |
+|---|---|---|---|
+| 98 | EncryptMethod | int | `0` |
+| 108 | HeartBtInt | int | The interval you asked for |
+| 141 | ResetSeqNumFlag | Boolean | `Y` |
+| 20017 | CashDecimals | int | Decimal places of one cash quantum: `6` (1 quantum = 0.000001 USDC) |
+| 20018 | XyzQuantum | float | Smallest XYZ amount: `0.001` |
+
+### Logon checks
+
+The gateway checks, in this order. A refusal is a `Logout (35=5)` whose `Text (58)` is the reason name, followed by a disconnect.
+
+| Check | `Text (58)` on failure |
+|---|---|
+| `141=Y` and `MsgSeqNum` = 1 | `Unsupported` |
+| `HeartBtInt` is an integer from 1 to 120 | `Unsupported` |
+| `Username` is a decimal account id and `Password` is present | `NotAuthorized` |
+| The token verifies for that account | `NotAuthorized` |
+| `CancelOnDisconnect` is `Y`, `N` or absent | `Unsupported` |
+| The account is known and may trade externally | `UnknownAccount`, `NotExternal` |
+| The account has a free session slot | `SessionLimit` |
+| The gateway queue has room | `IngressFull` |
+| The run is still live | `RunEnded` |
+
+The venue opens the session within 10 seconds or the Logon is refused (`SessionLimit`, or `RunEnded` if the run ended meanwhile). The server holds at most 256 concurrent connections; connections above that are dropped when accepted.
+
+<Aside type="note">
+The engine checks `SendingTime (52)` against its clock with a tolerance of 120 seconds and waits 10 seconds for the first Logon. Client `TransactTime (60)` values are ignored: the venue stamps simulated time.
+</Aside>
+
+## Heartbeats and test requests
+
+| Message | MsgType | Direction | Notes |
+|---|---|---|---|
+| Heartbeat | `0` | Both | Sent after `HeartBtInt` seconds without traffic. Answers a TestRequest with its `TestReqID (112)` |
+| TestRequest | `1` | Both | Sent when the peer is silent past the interval; `TestReqID (112)` required |
+
+A peer that stays silent after a TestRequest is disconnected. The session close reason is then `HeartbeatTimeout`.
+
+## Sequence numbers
+
+- Each connection starts a new stream: the client Logon must carry `141=Y` and `34=1`; the acknowledgement is server message 1.
+- There is no message store and no resend across connections. To recover reports after a reconnect, use [AccountReportRequest (U1)](/fix/execution-reports/#account-report-replay), which replays by `AccountSeq (20002)`, not by `MsgSeqNum`.
+- **ResendRequest (35=2)** from the client is answered with one `SequenceReset (35=4)` gap fill (`123=Y`, `43=Y`, `122` = `52`) covering the requested range. No message is resent.
+- **SequenceReset (35=4)** from the client is processed as FIX 4.4 defines: `123=Y` gap fill, or reset when `123` is absent or `N`.
+- A `MsgSeqNum` lower than expected without `PossDupFlag (43)=Y` ends the session.
+
+## Session level Reject (35=3)
+
+An inbound application message that breaks the dictionary (missing required tag, tag not defined for the message, value not in the field's enumeration, bad data type, bad group) is answered with `Reject (35=3)`. Its number is consumed and it never reaches the venue.
+
+| Tag | Name | Description |
+|---|---|---|
+| 45 | RefSeqNum | `MsgSeqNum` of the rejected message |
+| 371 | RefTagID | Offending tag, when there is one |
+| 372 | RefMsgType | `MsgType` of the rejected message |
+| 373 | SessionRejectReason | FIX 4.4 reason code |
+| 58 | Text | Description of the defect; never quotes field values |
+
+## Logout (35=5)
+
+Either side may send `Logout`. The server answers a client Logout with its own and closes the connection. The session is closed with reason `Logout`.
+
+| Close cause | Session close reason |
+|---|---|
+| Logout from either side | `Logout` |
+| Heartbeat timeout | `HeartbeatTimeout` |
+| Connection lost or any other end | `Disconnect` |
+
+## Cancel on disconnect
+
+When a session closes for any reason and cancel on disconnect is in force, the venue cancels every resting order of that session, by instrument then order id. Each cancel is an `ExecutionReport` with `150=4` and `Text (58)=SessionClose`, delivered to the account's other live sessions and kept for replay.
+
+- `CancelOnDisconnect (20001)` on the Logon sets it for the session; without it the account default applies (on for new accounts).
+- Whatever the flag, open trigger orders of the closed session are cancelled (`Text (58)=SessionClosed`).
+- Orders left resting stay on the book. A later session of the same account can cancel them by `OrderID (37)`.
+
+## Session lifecycle
+
+<Steps>
+
+1. Open a TLS connection to `xynthex.quantstratum.com:9878`.
+2. Send `Logon` with `34=1`, `141=Y`, `108`, `553`, `554` and optionally `20001`.
+3. Wait for the Logon acknowledgement. Read `20017` and `20018`.
+4. Request instrument definitions with [SecurityListRequest (x)](/fix/order-entry/#securitylistrequest-x) to learn symbols, ids, ticks and lots.
+5. Optionally replay missed reports with [AccountReportRequest (U1)](/fix/execution-reports/#account-report-replay).
+6. Send orders. Answer TestRequests; send Heartbeats when idle.
+7. Send `Logout` and wait for the server's `Logout` before closing.
+
+</Steps>
