@@ -1,0 +1,268 @@
+---
+title: "Quick start"
+description: "From a temporary account to your first order on the WebSocket API in a few minutes, in Python or JavaScript."
+sidebar:
+  order: 2
+---
+
+import { Tabs, TabItem, Steps, Aside } from '@astrojs/starlight/components';
+
+This guide takes you from no account to a first order on the public venue. You need Python 3.10 or later with the `websockets` package, or Node.js 22 or later.
+
+<Steps>
+
+1. **Create an account.** Open [xynthex.quantstratum.com](https://xynthex.quantstratum.com) and choose **Continue with Temporary Account (24h)**, or **Continue with Google** for a persistent account. A temporary account needs no registration; it is deleted when you log out or after 24 hours of inactivity. Every new account starts with 10,000,000 USDC and 100 XYZ.
+
+2. **Create an API key.** In the web application open the account menu, choose **Manage account & API keys**, then the **API Keys** tab. Enter a label, keep the profile **Retail**, and choose **Create API Key**. Copy the token now: it is shown once. The same token works on REST, WebSocket, FIX and SBE.
+
+3. **Store the token** in an environment variable. Never put it in a URL or commit it.
+
+   ```bash
+   export XYNTHEX_TOKEN='paste-the-token-here'
+   ```
+
+4. **Check that a run is live.** The status endpoint is public:
+
+   ```bash
+   curl -s https://xynthex.quantstratum.com/api/v1/status
+   ```
+
+   Continue when `phase` is `live`. Between two runs it is `sealing` for a few seconds, then the next run starts.
+
+5. **Connect, read the book and place an order.** The program authenticates with `hello`, finds `XYZ-PERP` by symbol, reads its best bid, opens an order session, places a 1 lot limit buy 100 ticks below the best bid, cancels it and closes the session.
+
+   <Tabs syncKey="lang">
+   <TabItem label="Python">
+
+   ```bash
+      pip install websockets
+   ```
+
+   ```python title="quickstart.py"
+   import asyncio
+   import json
+   import os
+   import time
+
+   import websockets
+
+   URL = "wss://xynthex.quantstratum.com/ws"
+   TOKEN = os.environ["XYNTHEX_TOKEN"]
+
+
+   async def until(ws, accept):
+       """Read frames until accept(frame) is true; stop on an error or the run's end."""
+       while True:
+           m = json.loads(await ws.recv())
+           if m["type"] in ("error", "runEnded", "edgeReject"):
+               raise RuntimeError(m)
+           if accept(m):
+               return m
+
+
+   async def main():
+       async with websockets.connect(URL) as ws:
+           # 1. Authenticate: the first frame must be hello.
+           await ws.send(json.dumps({"type": "hello", "protocol": 1, "token": TOKEN}))
+           welcome = await until(ws, lambda m: m["type"] == "welcome")
+           print("account", welcome["account"], "run", welcome["runId"])
+
+           # 2. Find the perpetual by symbol: ids change from run to run.
+           await ws.send(json.dumps({"type": "subscribe", "id": 1, "scope": "definitions"}))
+           defs = {}
+
+           def collect(m):
+               if m["type"] == "instrumentDefinition":
+                   defs[m["symbol"]] = m
+               return m["type"] == "definitionsEnd" and m["id"] == 1
+
+           await until(ws, collect)
+           perp = defs["XYZ-PERP"]
+           inst = perp["instrument"]
+
+           # 3. Read its book: the snapshot comes in parts, valid at lastPart.
+           await ws.send(json.dumps(
+               {"type": "subscribe", "id": 2, "scope": "instruments", "instruments": [inst]}))
+           bids = []
+
+           def book(m):
+               if m["type"] == "bookSnapshot" and m["instrument"] == inst:
+                   bids.extend(int(l["price"]) for l in m["levels"] if l["side"] == "bid")
+                   return m["lastPart"]
+               return False
+
+           await until(ws, book)
+           if not bids:
+               raise SystemExit("no bid on XYZ-PERP right now")
+           price = max(bids) - 100  # 100 ticks (1.00 USDC) below the best bid
+
+           # 4. Open an order session (cancel on disconnect on).
+           await ws.send(json.dumps({"type": "openSession", "id": 3, "cod": "on"}))
+           info = await until(ws, lambda m: m["type"] == "sessionInfo")
+           print("session", info["session"])
+
+           # 5. Place a 1 lot limit buy, then cancel it.
+           cl = str(int(time.time() * 1000))
+           await ws.send(json.dumps({
+               "type": "newOrder", "reqId": "1", "clOrdId": cl, "instrument": inst,
+               "side": "buy", "qty": "1", "ordType": "limit", "price": str(price), "tif": "gtc",
+           }))
+           ack = await until(ws, lambda m: m["type"] in ("orderAccepted", "orderRejected")
+                             and m["reqRef"] == "1")
+           print(ack["type"], ack.get("orderId"), ack.get("reason", ""))
+           if ack["type"] == "orderAccepted":
+               await ws.send(json.dumps({"type": "cancelOrder", "reqId": "2",
+                                         "by": "clOrdId", "orderId": "0", "clOrdId": cl}))
+               done = await until(ws, lambda m: m["type"] == "orderDone" and m["clOrdId"] == cl)
+               print("done", done["terminal"], done["cancelReason"])
+
+           # 6. Close the session; the connection stays open for market data.
+           await ws.send(json.dumps({"type": "closeSession"}))
+           await until(ws, lambda m: m["type"] == "sessionClosed")
+
+
+   asyncio.run(main())
+   ```
+
+   ```bash
+      python quickstart.py
+   ```
+
+   </TabItem>
+   <TabItem label="JavaScript">
+
+   ```js title="quickstart.mjs"
+   // Node.js 22 or later: WebSocket is built in.
+   const URL = 'wss://xynthex.quantstratum.com/ws';
+   const TOKEN = process.env.XYNTHEX_TOKEN;
+
+   const ws = new WebSocket(URL);
+   const inbox = [];
+   let wake = null;
+   ws.addEventListener('message', (e) => {
+     inbox.push(JSON.parse(e.data));
+     if (wake) wake();
+   });
+   ws.addEventListener('close', () => {
+     inbox.push({ type: 'closed' });
+     if (wake) wake();
+   });
+
+   // Read frames until accept(frame) is true; stop on an error or the run's end.
+   async function until(accept) {
+     for (;;) {
+       while (inbox.length === 0) await new Promise((r) => { wake = r; });
+       wake = null;
+       const m = inbox.shift();
+       if (['error', 'runEnded', 'edgeReject', 'closed'].includes(m.type)) {
+         throw new Error(JSON.stringify(m));
+       }
+       if (accept(m)) return m;
+     }
+   }
+   const send = (m) => ws.send(JSON.stringify(m));
+
+   await new Promise((resolve, reject) => {
+     ws.addEventListener('open', resolve, { once: true });
+     ws.addEventListener('error', reject, { once: true });
+   });
+
+   // 1. Authenticate: the first frame must be hello.
+   send({ type: 'hello', protocol: 1, token: TOKEN });
+   const welcome = await until((m) => m.type === 'welcome');
+   console.log('account', welcome.account, 'run', welcome.runId);
+
+   // 2. Find the perpetual by symbol: ids change from run to run.
+   send({ type: 'subscribe', id: 1, scope: 'definitions' });
+   const defs = new Map();
+   await until((m) => {
+     if (m.type === 'instrumentDefinition') defs.set(m.symbol, m);
+     return m.type === 'definitionsEnd' && m.id === 1;
+   });
+   const inst = defs.get('XYZ-PERP').instrument;
+
+   // 3. Read its book: the snapshot comes in parts, valid at lastPart.
+   send({ type: 'subscribe', id: 2, scope: 'instruments', instruments: [inst] });
+   const bids = [];
+   await until((m) => {
+     if (m.type !== 'bookSnapshot' || m.instrument !== inst) return false;
+     for (const l of m.levels) if (l.side === 'bid') bids.push(BigInt(l.price));
+     return m.lastPart;
+   });
+   if (bids.length === 0) throw new Error('no bid on XYZ-PERP right now');
+   const best = bids.reduce((a, b) => (b > a ? b : a));
+   const price = best - 100n; // 100 ticks (1.00 USDC) below the best bid
+
+   // 4. Open an order session (cancel on disconnect on).
+   send({ type: 'openSession', id: 3, cod: 'on' });
+   const info = await until((m) => m.type === 'sessionInfo');
+   console.log('session', info.session);
+
+   // 5. Place a 1 lot limit buy, then cancel it.
+   const cl = String(Date.now());
+   send({
+     type: 'newOrder', reqId: '1', clOrdId: cl, instrument: inst,
+     side: 'buy', qty: '1', ordType: 'limit', price: price.toString(), tif: 'gtc',
+   });
+   const ack = await until(
+     (m) => (m.type === 'orderAccepted' || m.type === 'orderRejected') && m.reqRef === '1',
+   );
+   console.log(ack.type, ack.orderId, ack.reason ?? '');
+   if (ack.type === 'orderAccepted') {
+     send({ type: 'cancelOrder', reqId: '2', by: 'clOrdId', orderId: '0', clOrdId: cl });
+     const done = await until((m) => m.type === 'orderDone' && m.clOrdId === cl);
+     console.log('done', done.terminal, done.cancelReason);
+   }
+
+   // 6. Close the session, then the connection.
+   send({ type: 'closeSession' });
+   await until((m) => m.type === 'sessionClosed');
+   ws.close();
+   ```
+
+   ```bash
+      node quickstart.mjs
+   ```
+
+   </TabItem>
+   </Tabs>
+
+</Steps>
+
+## What you should see
+
+```text
+account 100000 run 5cbd807e-4399-5701-a74c-76a4774406dc
+session 1
+orderAccepted 41873 
+done cancelled requested
+```
+
+The account, run, session and order ids are yours and differ on every run. The frames behind those lines:
+
+```json
+{"type":"orderAccepted","acctSeq":"3","seq":"52114","index":0,"t":"1799056912345000000","session":1,"replayed":false,"orderId":"41873","clOrdId":"1797270200123","instrument":6,"side":"buy","cumQty":"0","cumCash":"0","leaves":"1","status":"new","reqRef":"1","reqSession":1,"limit":"99012"}
+```
+
+```json
+{"type":"orderDone","acctSeq":"4","seq":"52190","index":0,"t":"1799056913001000000","session":1,"replayed":false,"orderId":"41873","clOrdId":"1797270200123","instrument":6,"side":"buy","cumQty":"0","cumCash":"0","leaves":"0","status":"cancelled","terminal":"cancelled","cancelReason":"requested"}
+```
+
+Values in these examples are illustrative. Prices are integer ticks (`"99012"` is 990.12 USDC with a tick of 0.01) and quantities are integer lots; see [Precision](/concepts/precision/).
+
+<Aside type="caution" title="If the order session is refused">
+`openSession` answers `error` with a reason instead of `sessionInfo` when it cannot open a session:
+
+- `UnknownAccount`: the account is not open in the current run. Accounts are admitted into a run when you sign in or create the account, and each time the web application starts a trading session. Open or reload the web application while signed in, then retry.
+- `SessionLimit`: the account already has its maximum number of order sessions open (one for Retail), for example the web application's own session. Close it, or switch the account to the Market Maker profile.
+- `RunEnded` or `RunEnded:sealing`: the run is over. Wait for the next run and reconnect.
+
+See [Errors](/concepts/errors/) for every reason.
+</Aside>
+
+## Next steps
+
+- [Python guide](/guides/python/) and [JavaScript guide](/guides/javascript/): complete clients with book maintenance, the account view and replace.
+- [curl guide](/guides/curl/): the REST API from the command line.
+- [Orders](/concepts/orders/): order types, time in force, triggers and cancel/replace.
+- [Runs and sessions](/concepts/runs-and-sessions/): what happens when a run ends.

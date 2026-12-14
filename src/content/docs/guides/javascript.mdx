@@ -1,0 +1,268 @@
+---
+title: "JavaScript"
+description: "A complete Node.js client for the WebSocket API with the built-in WebSocket: authentication, symbol resolution, a sequenced order book, the account view, quoting with replace, and reconnection across runs."
+sidebar:
+  order: 2
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+This guide is the Node.js version of the [Python guide](/guides/python/): one passive bid of 1 lot on `XYZ-PERP`, 50 ticks below the best bid, replaced when the market moves by 20 ticks or more, with fills and balances printed and reconnection to each new run. It uses the `WebSocket` built into Node.js 22 and has no dependencies.
+
+<Aside type="caution">
+The program places real orders on the public venue with your account's simulated balances. Read it before running it.
+</Aside>
+
+## Requirements
+
+- Node.js 22 or later
+- An API key (see [Quick start](/introduction/quick-start/))
+
+~~~bash
+export XYNTHEX_TOKEN='paste-the-token-here'
+~~~
+
+## The program
+
+~~~js title="xynthex-bot.mjs"
+// Xynthex market maker example: one passive bid on XYZ-PERP, kept near the book.
+// Requires Node.js 22 or later (built-in WebSocket).
+// Run:  XYNTHEX_TOKEN=... node xynthex-bot.mjs
+const URL = 'wss://xynthex.quantstratum.com/ws';
+const TOKEN = process.env.XYNTHEX_TOKEN;
+const SYMBOL = process.env.XYNTHEX_SYMBOL ?? 'XYZ-PERP';
+const OFFSET = 50n; // quote this many ticks below the best bid
+const TOLERANCE = 20n; // replace when the target moved by at least this many ticks
+const QTY = 1n; // lots
+
+class RunEnded extends Error {}
+
+// Opens a socket and returns { send, recv, close }; recv() resolves the next frame.
+function connect(url) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(url);
+    const inbox = [];
+    let waiter = null;
+    const push = (item) => {
+      if (waiter) { const w = waiter; waiter = null; w(item); } else inbox.push(item);
+    };
+    ws.addEventListener('message', (e) => push({ frame: JSON.parse(e.data) }));
+    ws.addEventListener('close', (e) => push({ closed: e.code }));
+    ws.addEventListener('error', () => reject(new Error('connect failed')), { once: true });
+    ws.addEventListener('open', () => resolve({
+      send: (m) => ws.send(JSON.stringify(m)),
+      close: () => ws.close(),
+      recv: async () => {
+        const item = inbox.length ? inbox.shift() : await new Promise((r) => { waiter = r; });
+        if (item.closed !== undefined) throw new Error(`closed ${item.closed}`);
+        if (item.frame.type === 'runEnded') throw new RunEnded();
+        return item.frame;
+      },
+    }), { once: true });
+  });
+}
+
+class Bot {
+  constructor(conn) {
+    this.c = conn;
+    this.nextId = 0;
+    this.inst = null;
+    this.tick = null;
+    this.seq = null; // instSeq of the book we hold; null while syncing
+    this.bids = new Map();
+    this.asks = new Map();
+    this.session = null;
+    this.order = null; // { orderId, clOrdId, price } of our live order
+    this.pending = null; // reqId of the request in flight
+    this.cooldown = 0;
+  }
+
+  nid() { this.nextId += 1; return this.nextId; }
+
+  // Ticks to a USDC string, exactly (tick is "0.01").
+  usdc(ticks) {
+    const dp = (this.tick.split('.')[1] ?? '').length;
+    const units = ticks * BigInt(this.tick.replace('.', ''));
+    const s = units.toString().padStart(dp + 1, '0');
+    return dp ? `${s.slice(0, -dp)}.${s.slice(-dp)}` : s;
+  }
+
+  async start() {
+    this.c.send({ type: 'hello', protocol: 1, token: TOKEN });
+    const welcome = await this.c.recv();
+    if (welcome.type !== 'welcome') throw new Error(JSON.stringify(welcome));
+    console.log(`run ${welcome.runId} account ${welcome.account}`);
+
+    // Resolve the symbol for this run.
+    this.c.send({ type: 'subscribe', id: this.nid(), scope: 'definitions' });
+    for (;;) {
+      const m = await this.c.recv();
+      if (m.type === 'instrumentDefinition' && m.symbol === SYMBOL) {
+        this.inst = m.instrument;
+        this.tick = m.tick;
+      } else if (m.type === 'definitionsEnd') break;
+    }
+    if (this.inst === null) throw new Error(`${SYMBOL} is not listed in this run`);
+
+    this.subscribeBook();
+    this.c.send({ type: 'subscribe', id: this.nid(), scope: 'account' });
+    this.c.send({ type: 'openSession', id: this.nid(), cod: 'on' });
+  }
+
+  subscribeBook() {
+    this.seq = null;
+    this.c.send({ type: 'subscribe', id: this.nid(), scope: 'instruments', instruments: [this.inst] });
+  }
+
+  apply(levels) {
+    for (const l of levels) {
+      const book = l.side === 'bid' ? this.bids : this.asks;
+      const price = BigInt(l.price);
+      if (l.qty === '0') book.delete(price); else book.set(price, BigInt(l.qty));
+    }
+  }
+
+  onMarket(m) {
+    if (m.instrument !== this.inst || m.instSeq === undefined) return;
+    const seq = BigInt(m.instSeq);
+    if (m.type === 'bookSnapshot') {
+      if (m.part === 0) { this.bids.clear(); this.asks.clear(); }
+      this.apply(m.levels);
+      if (m.lastPart) this.seq = seq;
+      return;
+    }
+    if (this.seq === null || seq <= this.seq) return; // syncing, or a duplicate
+    if (seq !== this.seq + 1n) {
+      console.log('gap: resubscribing');
+      this.subscribeBook();
+      return;
+    }
+    this.seq = seq;
+    if (m.type === 'bookDelta') this.apply(m.levels);
+    else if (m.type === 'trade') {
+      console.log(`trade ${m.qty} @ ${this.usdc(BigInt(m.price))} taker ${m.takerSide}`);
+    }
+  }
+
+  onOrder(m) {
+    switch (m.type) {
+      case 'sessionInfo':
+        this.session = m.session;
+        console.log(`session ${m.session} open`);
+        break;
+      case 'orderAccepted':
+      case 'orderReplaced':
+        if (m.reqRef !== this.pending) break;
+        this.pending = null;
+        this.order = { orderId: m.orderId, clOrdId: m.clOrdId, price: BigInt(m.limit ?? m.price) };
+        console.log(`${m.type}: bid ${QTY} @ ${this.usdc(this.order.price)}`);
+        break;
+      case 'orderRejected':
+      case 'replaceRejected':
+      case 'edgeReject':
+        console.log(`${m.type}: ${m.reason} ${m.text ?? ''}`);
+        this.pending = null;
+        this.cooldown = Date.now() + 5000;
+        break;
+      case 'fill':
+        console.log(`fill ${m.side} ${m.qty} @ ${this.usdc(BigInt(m.price))} fee ${m.fee ?? '?'} quanta`);
+        break;
+      case 'orderDone':
+        if (this.order && m.orderId === this.order.orderId) {
+          console.log(`order done: ${m.terminal} ${m.cancelReason}`);
+          this.order = null;
+        }
+        break;
+      case 'collateral':
+        console.log(`equity ${Number(BigInt(m.equity) / 10000n) / 100} USDC`);
+        break;
+      case 'position':
+        console.log(`position ${m.instrument}: ${m.lots} lots`);
+        break;
+      case 'error':
+        console.log('error:', m);
+        if (['UnknownAccount', 'SessionLimit', 'NotExternal'].includes(m.reason)) {
+          throw new Error(m.reason);
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
+  quote() {
+    if (this.session === null || this.seq === null || this.pending || this.bids.size === 0) return;
+    if (Date.now() < this.cooldown) return;
+    let best = 0n;
+    for (const p of this.bids.keys()) if (p > best) best = p;
+    const target = best - OFFSET;
+    if (target <= 0n) return;
+    const req = String(this.nid());
+    if (this.order === null) {
+      this.pending = req;
+      this.c.send({
+        type: 'newOrder', reqId: req, clOrdId: req, instrument: this.inst, side: 'buy',
+        qty: QTY.toString(), ordType: 'limit', price: target.toString(), tif: 'gtc',
+      });
+    } else {
+      const moved = this.order.price > target ? this.order.price - target : target - this.order.price;
+      if (moved < TOLERANCE) return;
+      this.pending = req;
+      this.c.send({
+        type: 'replaceOrder', reqId: req, by: 'orderId', orderId: this.order.orderId,
+        clOrdId: '0', price: target.toString(), qty: QTY.toString(),
+      });
+    }
+  }
+
+  async run() {
+    await this.start();
+    for (;;) {
+      const m = await this.c.recv();
+      if (['bookSnapshot', 'bookDelta', 'trade', 'mark', 'fundingRate'].includes(m.type)) {
+        this.onMarket(m);
+      } else {
+        this.onOrder(m);
+      }
+      this.quote();
+    }
+  }
+}
+
+let backoff = 1;
+for (;;) {
+  let conn = null;
+  try {
+    conn = await connect(URL);
+    await new Bot(conn).run();
+  } catch (e) {
+    if (e instanceof RunEnded) {
+      console.log('run ended: reconnecting to the next run');
+      backoff = 1;
+    } else {
+      console.log(`disconnected: ${e.message}`);
+    }
+  } finally {
+    conn?.close();
+  }
+  await new Promise((r) => setTimeout(r, (backoff + Math.random()) * 1000));
+  backoff = Math.min(backoff * 2, 30);
+}
+~~~
+
+~~~bash
+node xynthex-bot.mjs
+~~~
+
+## Notes for JavaScript
+
+- **Big integers.** Prices, quantities, ids and sequence numbers arrive as strings because they can exceed `Number.MAX_SAFE_INTEGER`. Convert them with `BigInt` and never with `Number` or `parseFloat`. Small fields (`instrument`, `session`, `account`, `part`) are JSON numbers.
+- **Exact display.** `usdc()` turns ticks into a decimal string by integer arithmetic. Use a decimal library if you compute with decimal strings such as `mark` or `rate`.
+- **Pings.** The built-in `WebSocket` answers the server's pings automatically, which keeps the order session alive.
+- **Ordering.** Frames are handled one at a time from a queue, so book updates and order reports are applied in the order the server sent them.
+
+The protocol steps (symbol resolution, `instSeq` checks, the account view, the order session, `reqRef` matching and reconnection) are explained in the [Python guide](/guides/python/#how-it-works). See also [Orders](/concepts/orders/) and [Runs and sessions](/concepts/runs-and-sessions/).
+
+## In the browser
+
+The same protocol works from a browser `WebSocket`. Never embed an API key in a public web page: anyone can read it there.

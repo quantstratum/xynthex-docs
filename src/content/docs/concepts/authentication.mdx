@@ -1,0 +1,163 @@
+---
+title: "Authentication"
+description: "How the Ed25519 token is obtained and presented on REST, WebSocket, FIX 4.4 and SBE, and when it expires."
+sidebar:
+  order: 2
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Every gateway authenticates with the same kind of credential: a token signed with Ed25519 by the Xynthex account service and bound to one account. Gateways verify the signature, the expiry and the revocation list locally; no gateway calls back to the account service.
+
+## Obtaining a token
+
+| Token | Obtained from | Lifetime | Use |
+|---|---|---|---|
+| API key | Web application, **Manage account & API keys** > **API Keys** | 90 days by default (1 hour to 365 days) | Programs. Shown once. |
+| Web session token | Issued to the web application when it starts a trading session | 15 minutes | The web application only |
+
+See [Accounts and API keys](/concepts/accounts-and-keys/#api-keys) for creating and revoking keys.
+
+## Token format
+
+A token is two base64url segments (no padding) joined by a dot:
+
+~~~text
+<base64url(payload)>.<base64url(signature)>
+~~~
+
+The signature is Ed25519 over the ASCII text of the first segment. The payload is JSON:
+
+| Field | Type | Description |
+|---|---|---|
+| `sub` | string | The account service's user id |
+| `account_id` | integer (u32) | The account the token acts for |
+| `role` | string | `retail` or `market_maker` |
+| `kind` | string | `api_key` or `session` |
+| `exp` | integer | Expiry, Unix time in seconds |
+| `jti` | string | Unique token id; an API key's id |
+
+Treat the token as opaque: send it exactly as issued. Decoding the payload is useful for reading `account_id` and `exp`, never for building a token.
+
+## Verification
+
+A gateway accepts a token when all of these hold:
+
+1. it has two segments, the payload is valid JSON and the Ed25519 signature verifies;
+2. the current time is before `exp` (a token is expired from the second `exp` on);
+3. neither its `jti` nor its account has been revoked;
+4. on FIX and SBE order entry, its `account_id` equals the account the client names.
+
+Otherwise the gateway refuses with `NotAuthorized`. The refusal does not say which check failed.
+
+A token is checked **once per connection**, when the client authenticates. A connection that authenticated before the token expired or was revoked keeps running; the next connection with that token is refused. REST checks the token on every request.
+
+## REST
+
+Send the token as a bearer token on every request:
+
+~~~bash
+curl -s https://xynthex.quantstratum.com/api/v1/run \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+~~~
+
+| Status | Body | Meaning |
+|---|---|---|
+| 401 | `{"reason":"NotAuthorized"}` | Missing, malformed, expired or revoked token |
+
+`GET /api/v1/status` needs no token. See the [REST overview](/rest/overview/).
+
+## WebSocket
+
+The first frame on `wss://xynthex.quantstratum.com/ws` must be `hello`, within 5 seconds of the connection being accepted:
+
+~~~json
+{"type": "hello", "protocol": 1, "token": "<token>"}
+~~~
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `type` | string | yes | `hello` |
+| `protocol` | integer | yes | Protocol version; `1` |
+| `token` | string | yes | The token |
+
+The server answers `welcome`, then a `runStatus`:
+
+~~~json
+{"type":"welcome","protocol":1,"feed":1,"heartbeatMs":1000,"account":100000,"runId":"5cbd807e-4399-5701-a74c-76a4774406dc","cashDecimals":6,"xyzQuantum":"0.001","startT":"1799056800000000000","endT":"1799058000000000000","economics":{"fees":{"linear":{"makerBps":"-1","takerBps":"5","basis":"notional"},"option":{"makerBps":"3","takerBps":"3","basis":"underlyingCapped","cap":"0.125"}},"margin":{"rule":"xynthex-m2/1","imRate":"0.10","mmRate":"0.05","optIm":"0.15","optFloor":"0.10"}}}
+~~~
+
+| Failure | Server sends | Then |
+|---|---|---|
+| Bad, expired or revoked token; a first frame that is not `hello` | `{"type":"error","reason":"NotAuthorized"}` | Closes the connection |
+| `protocol` other than `1` | `{"type":"error","reason":"Unsupported"}` | Closes the connection |
+| No `hello` within 5 s | nothing | Closes the connection |
+
+Authentication alone opens no order session: send `openSession` to trade (see [Runs and sessions](/concepts/runs-and-sessions/#order-sessions)). The values in the example are illustrative. Details: [WebSocket connection](/websocket/connection/).
+
+## FIX 4.4
+
+Connect with TLS to `xynthex.quantstratum.com:9878` and send a Logon (`35=A`):
+
+| Tag | Field | Value |
+|---|---|---|
+| 49 | SenderCompID | `ACC<account>`, for example `ACC100000` |
+| 56 | TargetCompID | `XYNTHEX` |
+| 34 | MsgSeqNum | `1` (required) |
+| 98 | EncryptMethod | `0` |
+| 108 | HeartBtInt | Seconds, 1 to 120 |
+| 141 | ResetSeqNumFlag | `Y` (required) |
+| 553 | Username | The account id in decimal, for example `100000` |
+| 554 | Password | The token |
+| 20001 | CancelOnDisconnect | Optional: `Y` or `N`; the account default when absent |
+
+~~~text
+8=FIX.4.4|9=...|35=A|34=1|49=ACC100000|52=20270104-10:00:00.000|56=XYNTHEX|98=0|108=30|141=Y|553=100000|554=<token>|20001=Y|10=...|
+~~~
+
+- The token must belong to the account in `Username (553)`.
+- Each FIX session starts at sequence number 1 with `ResetSeqNumFlag=Y`; there is no sequence recovery across connections. Recover missed reports with the report replay instead.
+- `SenderCompID` identifies the FIX session. `ACC<account>` is the convention shown by the web application; a Market Maker account that runs two FIX sessions at once needs a distinct `SenderCompID` for the second, for example `ACC100000-2`.
+- The Logon response carries `CashDecimals (20017)` and `XyzQuantum (20018)`.
+
+A refused Logon is answered by a Logout (`35=5`) whose `Text (58)` is the reason, then the disconnect:
+
+| `Text (58)` | Cause |
+|---|---|
+| `NotAuthorized` | Missing `553` or `554`, `553` not a number, a bad, expired or revoked token, or a token for another account |
+| `Unsupported` | `141` not `Y`, `34` not `1`, `108` missing, 0 or above 120, or `20001` not `Y`/`N` |
+| `SessionLimit` | The account already has its maximum of order sessions open, or the venue did not open the session within 10 s |
+| `UnknownAccount` | The account is not open in the current run |
+| `IngressFull` | The venue's input queue is full; retry with backoff |
+| `RunEnded` | The run is ending or has ended |
+
+Details: [FIX session](/fix/session/).
+
+## SBE order entry (FIXP)
+
+Connect with TLS to `xynthex.quantstratum.com:9879`. Both FIXP Negotiate and Establish carry a `Credentials` message (template 100) as their credentials:
+
+| Field | Type | Description |
+|---|---|---|
+| `account` | uint32 | The account id |
+| `cod` | uint8 | Cancel on disconnect: `0` account default, `1` on, `2` off |
+| `secret` | varString | The token |
+
+- The client flow must be `Idempotent` or `Unsequenced`; the server flow is `Recoverable`.
+- Negotiate checks the credentials; Establish names the same account and opens the order session.
+- A bad credential is a NegotiationReject or EstablishmentReject with code `Credentials`. A session refused by the venue is an EstablishmentReject `Unspecified` whose reason text is the reason name (`SessionLimit`, `UnknownAccount`, `IngressFull`, `RunEnded`).
+- One FIXP connection is one session. A FIXP session cannot be re-established on a new connection; negotiate again.
+
+## SBE market data
+
+Connect with TLS to `xynthex.quantstratum.com:9880`. Frames are length prefixed (4 byte little endian length, then one SBE message). The first message must be `MdLogon` (template 1) with the token in `token`, within 5 seconds. The server answers `MdLogonAck` (template 2) with `feed`, `protocolVersion`, `heartbeatMs`, `snapshotPartLevels`, `cashDecimals` and `xyzQuantum`, or `MdLogonReject` (template 3) with a `reason` number (`28` `NotAuthorized`). See the [SBE overview](/sbe/overview/).
+
+## Security practices
+
+- Keep tokens out of URLs, logs and source control. Load them from the environment or a secret manager.
+- Use one key per program, with a descriptive label, so you can revoke one without stopping the others.
+- Every endpoint uses TLS; do not disable certificate verification.
+
+<Aside type="note">
+The role in a token reflects the profile chosen when it was issued. The number of order sessions an account may open is always the account's own profile at the time it was admitted into the run.
+</Aside>
