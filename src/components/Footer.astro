@@ -4,6 +4,7 @@
 import Default from '@astrojs/starlight/components/Footer.astro';
 import { Image } from 'astro:assets';
 import logo from '../assets/quantstratum.png';
+import pkg from '../../package.json';
 
 const isSplash = Astro.locals.starlightRoute.entry.data.template === 'splash';
 ---
@@ -11,11 +12,13 @@ const isSplash = Astro.locals.starlightRoute.entry.data.template === 'splash';
 {!isSplash && <Default><slot /></Default>}
 <footer class:list={['site-footer', { splash: isSplash }]}>
   <span class="maker">
-    <Image src={logo} alt="" width={20} height={20} />
+    <Image src={logo} alt="QuantStratum" width={20} height={20} />
     <span>Built by <strong>QuantStratum</strong> ·
     <a href="https://quantstratum.com" target="_blank" rel="noopener noreferrer">quantstratum.com ↗</a></span>
   </span>
-  <span>© 2026 QuantStratum · MIT licensed</span>
+  <span class="meta-right">
+    <span class="version">xynthex-docs v{pkg.version}</span> · © 2026 QuantStratum · MIT licensed
+  </span>
 </footer>
 
 <script>

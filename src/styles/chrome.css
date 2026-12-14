@@ -323,6 +323,11 @@ mobile-starlight-toc .dropdown {
   align-items: center;
   gap: 0.5rem;
 }
+.site-footer .version {
+  font-family: var(--__sl-font-mono);
+  font-size: 0.75rem;
+  color: var(--sl-color-gray-2);
+}
 .site-footer.splash {
   margin-top: 4rem;
   padding-block: 1.5rem 0.5rem;
