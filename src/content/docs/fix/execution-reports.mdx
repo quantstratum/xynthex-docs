@@ -1,0 +1,248 @@
+---
+title: FIX execution reports
+description: ExecutionReport, OrderCancelReject, BusinessMessageReject and the custom account report replay of the FIX 4.4 gateway, with ExecType and OrdStatus mapping and every reject reason.
+sidebar:
+  order: 3
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Direction for every message on this page: server to client, except `AccountReportRequest (U1)`.
+
+## Delivery
+
+- Reports belong to the **account**. Every live session of the account receives every report of the account, whichever session owns the order. `OwnerSession (20006)` names the owning session (`0` for a venue order such as a liquidation).
+- `AccountSeq (20002)` numbers the account's reports from 1, contiguous across sessions and reconnects. Track the highest one you processed and replay from the next after a reconnect.
+- The request's `ClOrdID (11)` and `OrigClOrdID (41)` appear only in the copy sent to the requesting session (and in replays). Other sessions see the order's own `ClOrdID`.
+- `ExecID (17)` is `<seq>.<index>`: the venue output sequence and the index of the output within it. Edge rejects use `E<RefSeqNum>`.
+- `TransactTime (60)` is the simulated time of the event, `YYYYMMDD-HH:MM:SS.nnnnnnnnn` (nanoseconds). `SendingTime (52)` is the gateway wall clock in milliseconds.
+- Prices are rendered at the instrument tick's scale (tick `0.5`: `100.5`). Quantities are whole lots.
+
+## ExecutionReport (8)
+
+### Field reference
+
+| Tag | Name | Type | Present | Description |
+|---|---|---|---|---|
+| 37 | OrderID | String | Always | Venue order id; `T<id>` for a trigger; `NONE` when no order exists |
+| 11 | ClOrdID | String | Always | See [delivery](#delivery). `L<n>` for a venue order; `NONE` on ADL |
+| 41 | OrigClOrdID | String | Cancel, replace | The name the request referred to (requesting session only) |
+| 17 | ExecID | String | Always | `<seq>.<index>` |
+| 150 | ExecType | char | Always | See [mapping](#exectype-and-ordstatus) |
+| 39 | OrdStatus | char | Always | See [mapping](#exectype-and-ordstatus) |
+| 48 | SecurityID | String | Always | Instrument id |
+| 22 | SecurityIDSource | String | Always | `8` |
+| 55 | Symbol | String | Always | Symbol |
+| 44 | Price | Price | New, replaced, trigger with limit child | Limit price |
+| 54 | Side | char | Always | `1` Buy, `2` Sell (`7` on an edge reject whose `Side` was missing or invalid) |
+| 31 | LastPx | Price | Fill | Fill price |
+| 32 | LastQty | Qty | Fill, ADL | Fill quantity, lots |
+| 851 | LastLiquidityInd | int | Fill | `1` maker, `2` taker |
+| 527 | SecondaryExecID | String | Fill | Trade id |
+| 12 | Commission | Amt | Fill | Fee in USDC, exact decimal; negative for a rebate |
+| 13 | CommType | char | Fill | `3` (absolute) |
+| 38 | OrderQty | Qty | Trigger | Trigger quantity; on `150=L` the child's quantity |
+| 40 | OrdType | char | Trigger | `4` limit child; market child `3` (stop) or `J` (take profit) |
+| 59 | TimeInForce | char | Trigger with limit child | `1`, `3` or `4` |
+| 99 | StopPx | Price | Trigger | Trigger level |
+| 18 | ExecInst | String | Trigger | `E` when reduce only |
+| 20019 | TriggerSource | int | Trigger | `1` last, `2` mark, `3` index |
+| 20020 | TriggerDirection | int | Trigger | `1` fires at or above, `2` at or below |
+| 378 | ExecRestatementReason | int | `150=D` | `99` |
+| 151 | LeavesQty | Qty | Always | Open quantity, lots |
+| 14 | CumQty | Qty | Always | Filled quantity, lots |
+| 6 | AvgPx | Price | Always | Lot weighted average fill price, rounded half even to the tick's scale plus 4 places; `0` without fills. Informational |
+| 103 | OrdRejReason | int | `150=8` | See [reject reasons](#reject-reasons) |
+| 58 | Text | String | Rejects, unsolicited cancels | Reason name, see below |
+| 20010 | AdlLots | Qty | ADL | Lots closed |
+| 20011 | AdlPosition | int | ADL | Position after the close, signed lots |
+| 20012 | AdlCash | String | ADL | Gross cash of the close, signed quanta (10^-6 USDC) |
+| 20013 | AdlAtMark | Boolean | ADL | `Y` when closed at the mark |
+| 60 | TransactTime | UTCTimestamp | Always | Simulated time, ns |
+| 20002 | AccountSeq | SeqNum | Always except edge rejects | Account report sequence |
+| 20006 | OwnerSession | int | Always | Owning session |
+| 97 | PossResend | Boolean | Replays | `Y` |
+| 20003 | AccountReportReqID | String | Replays | The `U1` request id |
+
+### ExecType and OrdStatus
+
+| Event | `150` ExecType | `39` OrdStatus | Notes |
+|---|---|---|---|
+| Order accepted | `0` New | `0` New, or the order's status | Carries `44` |
+| Partial fill | `F` Trade | `1` PartiallyFilled | `151` > 0 |
+| Final fill | `F` Trade | `2` Filled | `151=0`. No separate done report follows |
+| Cancelled | `4` Canceled | `4` Canceled | `151=0` |
+| Replaced | `5` Replaced | `0` New, or `1` if any quantity filled | Carries the new `44` and `151` |
+| Rejected | `8` Rejected | `8` Rejected | `37=NONE`, `151=0`, `103`, `58` |
+| ADL close | `F` Trade | `2` Filled | `37=NONE`, `11=NONE`, no `31` |
+| Trigger accepted | `0` New | `0` New | `37=T<id>` |
+| Trigger fired | `L` Triggered | `0` New | `38` = child quantity |
+| Trigger deferred | `D` Restated | `0` New | `378=99`, `58=Deferred` |
+| Trigger cancelled | `4` Canceled | `4` Canceled | `151=0` |
+| Trigger rejected | `8` Rejected | `8` Rejected | `37=NONE` |
+
+When a trigger fires, its child is a new order with its own `OrderID` and the trigger's `ClOrdID`; the child's reports follow as for any order.
+
+### Accepted (150=0)
+
+Fields in order: `37`, `11`, `17`, `150=0`, `39`, `48`, `22=8`, `55`, `44`, `54`, `151`, `14`, `6`, `60`, `20002`, `20006`.
+
+### Fill (150=F)
+
+Fields in order: `37`, `11`, `17`, `150=F`, `39`, `48`, `22`, `55`, `31`, `32`, `851`, `527`, `12`, `13=3`, `54`, `151`, `14`, `6`, `60`, `20002`, `20006`.
+
+### Cancelled (150=4)
+
+Fields in order: `37`, `11` (and `41` in the response to your `F`), `17`, `150=4`, `39=4`, `48`, `22`, `55`, `54`, `151`, `14`, `6`, `58`, `60`, `20002`, `20006`.
+
+`Text (58)` is present only on cancels that are not the answer to your own request, and names the cause:
+
+| `58` | Cause |
+|---|---|
+| `Requested` | Its owner cancelled it (as seen by other sessions) |
+| `IocRemainder` | Unfilled remainder of an IOC order or of a collared market order |
+| `EngineAbort` | The book aborted the sweep after some fills |
+| `ResidualRefused` | The book refused the residual after some fills |
+| `SelfTradePrevention` | Self trade prevention: a taker after other fills, or a resting order of the taker's account |
+| `MassCancel` | Venue cancel of every order of an instrument (halt, expiry) |
+| `Liquidation` | Resting order of an account due for liquidation |
+| `AutoDeleverage` | Resting order of an auto deleveraging counterparty, cancelled before the close |
+| `ReplaceRejected` | A replace moved the order and the book refused the re-added order before any fill |
+| `SessionClose` | [Cancel on disconnect](/fix/session/#cancel-on-disconnect) |
+
+Trigger cancels use: `Requested`, `Liquidation`, `ReduceOnly`, `Oco`, `Expired`, `SessionClosed`.
+
+### Replaced (150=5)
+
+Fields in order: `37`, `11` (and `41` to the requester), `17`, `150=5`, `39`, `48`, `22`, `55`, `44`, `54`, `151`, `14`, `6`, `60`, `20002`, `20006`.
+
+### Rejected (150=8)
+
+A new order refused by the venue: `37=NONE`, `11`, `17`, `150=8`, `39=8`, instrument, `54`, `151=0`, `14=0`, `6=0`, `103`, `58`, `60`, `20002`, `20006`.
+
+A `D` refused by the gateway before it reaches the venue: `37=NONE`, `11` (or `NONE`), `17=E<RefSeqNum>`, `150=8`, `39=8`, the `55`, `48`, `22` you sent, `54`, `151=0`, `14=0`, `6=0`, `103`, `58`, `20006`. It has no `60` and no `20002` and is not kept for replay.
+
+`Text (58)` is the reason name. For `AdmissionOther` and `BookRefused` the name is followed by a colon and a detail, for example `BookRefused:PostOnlyWouldCross`; match on the part before the colon.
+
+## OrderCancelReject (9)
+
+Sent when an `F` or `G` is refused, by the gateway or by the venue.
+
+| Tag | Name | Description |
+|---|---|---|
+| 37 | OrderID | Order id, or `NONE` when the order is unknown (`T<id>` for an open trigger) |
+| 11 | ClOrdID | `ClOrdID` of the request |
+| 41 | OrigClOrdID | `OrigClOrdID` of the request (`NONE` when absent) |
+| 39 | OrdStatus | Current status of the order; `8` when unknown |
+| 434 | CxlRejResponseTo | `1` cancel, `2` replace |
+| 102 | CxlRejReason | `1` unknown order, `6` duplicate `ClOrdID`, `99` other |
+| 60 | TransactTime | Simulated time (venue rejects only) |
+| 20002 | AccountSeq | Venue rejects only |
+| 20006 | OwnerSession | Owning session |
+| 58 | Text | Reason name |
+
+A refused trigger cancel is a `9` with `434=1`, `102=1` for `UnknownTrigger` (else `99`), and `39=0` if the trigger is still open.
+
+## Reject reasons
+
+Every reject carries a reason name in `Text (58)`. The same names and numbers are used by SBE (`reason`) and the WebSocket API.
+
+| Number | Name | `103` OrdRejReason | `102` CxlRejReason |
+|---|---|---|---|
+| 0 | `UnknownInstrument` | `1` | `99` |
+| 1 | `NotActive` | `2` | `99` |
+| 2 | `DuplicateClOrdId` | `6` | `6` |
+| 3 | `QuantityOutOfRange` | `13` | `99` |
+| 4 | `ZeroPrice` | `99` | `99` |
+| 5 | `ZeroQuantity` | `13` | `99` |
+| 6 | `RateLimited` | `99` | `99` |
+| 7 | `InsufficientCollateral` | `3` | `99` |
+| 8 | `AdmissionOther` | `99` | `99` |
+| 9 | `NoOppositePrice` | `99` | `99` |
+| 10 | `CollarOverflow` | `99` | `99` |
+| 11 | `OrderIdExhausted` | `99` | `99` |
+| 12 | `BookRefused` | `99` | `99` |
+| 13 | `PriceBand` | `99` | `99` |
+| 14 | `LeafRefused` | `99` | `99` |
+| 15 | `UnknownOrder` | `99` | `1` |
+| 16 | `NotOwner` | `99` | `99` |
+| 17 | `SessionNotOpen` | `99` | `99` |
+| 18 | `SessionAccountMismatch` | `99` | `99` |
+| 19 | `IngressFull` | `99` | `99` |
+| 20 | `SessionLimit` | `99` | `99` |
+| 21 | `InvalidClOrdId` | `99` | `99` |
+| 22 | `InvalidPrice` | `99` | `99` |
+| 23 | `InvalidQuantity` | `13` | `99` |
+| 24 | `UnknownOrderRef` | `5` | `1` |
+| 25 | `Unsupported` | `11` | `99` |
+| 26 | `RunEnded` | `99` | `99` |
+| 27 | `NotLoggedOn` | `99` | `99` |
+| 28 | `NotAuthorized` | `99` | `99` |
+| 29 | `UnknownAccount` | `99` | `99` |
+| 30 | `NotExternal` | `99` | `99` |
+| 31 | `ReduceOnly` | `99` | `99` |
+
+Trigger rejects use their own names: `UnknownAccount`, `UnknownInstrument`, `Invalid`, `DuplicateClOrdId`, `UnknownTrigger`, `NotOwner`, `Session`, `QuantityOutOfRange` (`103`: `1`, `6`, `13`, else `99`).
+
+## BusinessMessageReject (j)
+
+| Tag | Name | Description |
+|---|---|---|
+| 45 | RefSeqNum | `MsgSeqNum` of the refused message |
+| 372 | RefMsgType | Its `MsgType` |
+| 380 | BusinessRejectReason | `3` unsupported message type; `0` other |
+| 58 | Text | `Unsupported`, or `SessionLimit:recovery` with `380=0` |
+
+Sent for a message type the gateway does not handle, an unreadable `U1`, or a third concurrent `U1`.
+
+## Reject (3)
+
+A message that fails dictionary validation gets a session level `Reject`; see [FIX session](/fix/session/#session-level-reject-353).
+
+## Account report replay
+
+### AccountReportRequest (U1)
+
+Direction: client to server.
+
+| Tag | Name | Type | Req | Description |
+|---|---|---|---|---|
+| 20003 | AccountReportReqID | String | Y | Request id, non empty |
+| 20004 | FromAccountSeq | SeqNum | Y | First `AccountSeq` to replay; `0` reads as `1` |
+
+At most two requests per session are accepted at a time (one served, one waiting). A third is answered with `j`, `380=0`, `Text=SessionLimit:recovery`.
+
+The answer is:
+
+1. `AccountReportStatus (U2)` with `20005=0` (gap) and `20002` = the oldest report still held, when `FromAccountSeq` is older than that.
+2. The stored reports from `FromAccountSeq`, at most 1,000, each with `PossResend (97)=Y` and `AccountReportReqID (20003)`. Replays use the response form (`11` and `41` of the original request).
+3. `AccountReportStatus (U2)` with `20005=1` (end), `20002` = the last `AccountSeq` replayed and `20007` = the latest `AccountSeq` of the account.
+
+If `20002` is below `20007` on the end marker, send another `U1` from `20002` + 1. Live reports keep flowing during a replay and can arrive between replayed ones.
+
+### AccountReportStatus (U2)
+
+| Tag | Name | Type | Req | Description |
+|---|---|---|---|---|
+| 20003 | AccountReportReqID | String | Y | The request id |
+| 20005 | AccountReportStatusType | int | Y | `0` gap, `1` end |
+| 20002 | AccountSeq | SeqNum | Y | Gap: oldest held. End: last replayed |
+| 20007 | LatestAccountSeq | SeqNum | N | End only: latest of the account |
+
+### LiquidationReport (U3)
+
+Sent when a liquidation pass of the account starts or ends. Kept for replay.
+
+| Tag | Name | Type | Req | Description |
+|---|---|---|---|---|
+| 1 | Account | String | Y | Account id |
+| 20008 | LiquidationStatus | int | Y | `0` started, `1` ended |
+| 20009 | LiquidationOutcome | String | N | On end: `Recovered`, `Open`, `Uncovered`, `PlanUnavailable`, `ClosedCovered`, `ClosedByAdl` |
+| 20002 | AccountSeq | SeqNum | Y | Account report sequence |
+| 20006 | OwnerSession | int | Y | Owning session |
+| 60 | TransactTime | UTCTimestamp | Y | Simulated time |
+| 97, 20003 | | | N | On replays |
+
+<Aside type="note">
+A report about an instrument the session's catalog does not know yet is held until the catalog is refreshed; the gateway never guesses a tick. Order reports therefore always carry `55`.
+</Aside>

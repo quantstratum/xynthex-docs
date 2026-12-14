@@ -1,0 +1,708 @@
+---
+title: SBE order entry
+description: The FIXP session of the SBE order entry gateway, API key credentials, keepalive and recovery, and the byte layout of every order entry message and report.
+sidebar:
+  order: 3
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+The order entry gateway at `xynthex.quantstratum.com:9879` (TLS) runs a FIXP session over SOFH framing and carries the order entry templates (`100` to `129`) of the [Xynthex schema](/sbe/schema/). One FIXP session is one trading session of the account.
+
+## Framing
+
+Every message, session or application, is one SOFH frame:
+
+| Offset | Field | Type | Description |
+|---|---|---|---|
+| 0 | `Message_Length` | uint32, **big endian** | Frame length in bytes, these 6 header bytes included |
+| 4 | `Encoding_Type` | uint16, **big endian** | `0xEB50` (SBE 1.0 little endian) |
+| 6 | SBE message | | 8 byte SBE header, block, groups, variable data |
+
+The SBE header's `schemaId` tells the layers apart: `2748` version `0` is a FIXP session message; `22617` version `3` is a Xynthex application message. Frames are at most 4096 bytes including SOFH.
+
+## Session lifecycle
+
+<Steps>
+
+1. Open a TLS connection to `xynthex.quantstratum.com:9879`. Complete Negotiate and Establish within 10 seconds of connecting, or the connection is closed.
+2. Send **Negotiate (1)** with a new random UUID `sessionId`, `clientFlow` = Idempotent (1) or Unsequenced (2), and your `Credentials`. The server answers **NegotiationResponse (2)** with `serverFlow` = Recoverable (0), or **NegotiationReject (3)**.
+3. Send **Establish (5)** with the same `sessionId`, your `keepaliveInterval` and the same `Credentials`. The venue opens the session; the server answers **EstablishmentAck (6)** or **EstablishmentReject (7)**.
+4. The server sends **Sequence (8)** and then **SessionInfo (110)**, its first application message.
+5. Optionally send **ReportReplayRequest (104)** to recover reports you missed.
+6. Trade. Send a keepalive whenever you have been silent for your `keepaliveInterval`.
+7. Send **Terminate (14)** to log out. The server waits for your in flight commands (at most 2 seconds) and then answers with its own Terminate.
+
+</Steps>
+
+<Aside type="note">
+A FIXP session lives for one connection. After a disconnect, negotiate a new session with a new `sessionId` and recover reports with [ReportReplayRequest](#reportreplayrequest-104) from the last `acctSeq` you processed.
+</Aside>
+
+## Authentication
+
+### Credentials (100)
+
+The `credentials` variable data of Negotiate and Establish holds a complete SBE message of template `100` (8 byte header included, schema `22617`):
+
+Template id `100`, block length 5.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `account` | uint32 | 4 | Account id. |
+| 4 | `cod` | uint8 | 1 | Cancel on disconnect: 0 account default, 1 on, 2 off. |
+
+Variable data `secret` follows the block: `length` uint16, then `length` bytes. API key token, UTF-8.
+
+- `secret` is the API key token from **Account > API Keys**, as UTF-8 bytes. The token must be valid for `account`: not expired, not revoked, signature correct.
+- The account must be one the venue knows. Establish must name the same account as the Negotiate and the token must still verify.
+- `cod` selects cancel on disconnect for this session. `SessionInfo` echoes it.
+
+## Flows and sequence numbers
+
+| Direction | Flow | Meaning |
+|---|---|---|
+| Client to server | Idempotent (1) | Application messages are numbered; `reqRef` in the answers is the message's sequence number. Gaps are reported with `NotApplied (18)` |
+| Client to server | Unsequenced (2) | Application messages are not numbered; `reqRef` is always 0. Correlate by `clOrdId` |
+| Server to client | Recoverable (0) | Application messages are numbered from 1; the server sends `Sequence (8)` before the first one. Missed messages can be requested with `RetransmitRequest (11)` on the same connection |
+
+- On an Idempotent flow, send `Sequence (8)` with `nextSeqNo` before your first application message; a message sent before any `Sequence` is number 1. Each application message increments the number. A `Sequence` with a lower `nextSeqNo` than expected ends the session.
+- The server keeps its last 10,000 application messages for retransmission on the current connection. A `RetransmitRequest` may ask for at most 1,000 messages; larger or out of range requests get `RetransmitReject (13)`.
+- Retransmission is per connection. Across connections, use [ReportReplayRequest](#reportreplayrequest-104), which replays by `acctSeq`.
+
+## Keepalive
+
+- Your `keepaliveInterval` in Establish must be from 100 ms to 3,600,000 ms, else `EstablishmentReject` `KeepaliveInterval`.
+- The server's interval is 1000 ms (`EstablishmentAck`): when it has nothing to send it sends `Sequence (8)` every second.
+- Send a keepalive when you have been silent for your interval: `Sequence (8)` on an Idempotent flow, `UnsequencedHeartbeat (10)` on an Unsequenced flow. A client silent for twice its interval is terminated and the session closes with `HeartbeatTimeout`.
+
+## Termination and close
+
+| Event | Server action | Session `closeReason` |
+|---|---|---|
+| Client `Terminate` | Drains in flight commands (up to 2 s), answers `Terminate` | 0 Logout |
+| Keepalive lapse | Terminates | 2 HeartbeatTimeout |
+| Protocol violation or lost connection | Closes | 1 Disconnect |
+| Client not reading reports | Terminates with reason `slow consumer` | 3 SlowConsumer |
+| Run ended | Sends `OrderRunEnded (124)`, then `Terminate` with reason `run ended` | |
+
+When the session closes and cancel on disconnect is on, the venue cancels the session's resting orders (`OrderDone` with `cancelReason` 9 SessionClose) and, in every case, its open triggers (`TriggerCancelled` reason 5). The account's other sessions receive these reports and a `SessionClosed (121)`.
+
+## Application messages: client to server
+
+Every message below is one SBE message in one SOFH frame. A message the gateway cannot accept is answered with [EdgeReject (118)](#edgereject-118); nothing reaches the venue.
+
+### NewOrder (101)
+
+Template id `101`, block length 39.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `clOrdId` | uint64 | 8 | Client order id, nonzero. |
+| 8 | `instrument` | uint32 | 4 | Instrument id. |
+| 12 | `side` | uint8 | 1 | 0 Buy, 1 Sell. |
+| 13 | `qty` | uint64 | 8 | Quantity, lots, nonzero. |
+| 21 | `ordType` | uint8 | 1 | 0 Limit, 1 Market. |
+| 22 | `price` | Ticks128 | 16 | Limit price, ticks. Must be 0 for a market order. |
+| 38 | `tif` | uint8 | 1 | 0 GTC, 1 IOC, 2 FOK. |
+
+| Check | Reject `reason` |
+|---|---|
+| `clOrdId` = 0 | 21 InvalidClOrdId |
+| `side` not 0 or 1 | 25 Unsupported |
+| `qty` = 0 | 23 InvalidQuantity |
+| Limit with `tif` not 0 to 2 | 25 Unsupported |
+| Market with `price` not 0 | 22 InvalidPrice |
+| `ordType` not 0 or 1 | 25 Unsupported |
+
+The gateway does not check the instrument, the tick or limits: the venue does, and answers with `OrderRejected (112)` (for example 0 UnknownInstrument, 4 ZeroPrice for a limit at price 0, 3 QuantityOutOfRange). A `tif` on a market order is ignored.
+
+### CancelOrder (102)
+
+Template id `102`, block length 17.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `by` | uint8 | 1 | 0 by `orderId`, 1 by `clOrdId`. |
+| 1 | `orderId` | uint64 | 8 | Venue order id (used when `by` = 0). |
+| 9 | `clOrdId` | uint64 | 8 | Client order id of the order (used when `by` = 1). |
+
+With `by` = 1 the gateway looks `clOrdId` up among this session's own live orders (learned from their reports; an entry is dropped when the order is filled or cancelled). An unknown one is `EdgeReject` 24 UnknownOrderRef. A `by` other than 0 or 1 is 25 Unsupported. With `by` = 0 any order of the account can be cancelled, including one left by a closed session. The venue answers `OrderDone` (cancelled) or `CancelRejected (117)` with 15 UnknownOrder, 16 NotOwner or 17 SessionNotOpen.
+
+### ReplaceOrder (103)
+
+Template id `103`, block length 41.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `by` | uint8 | 1 | 0 by `orderId`, 1 by `clOrdId`. |
+| 1 | `orderId` | uint64 | 8 | Venue order id (used when `by` = 0). |
+| 9 | `clOrdId` | uint64 | 8 | Client order id of the order (used when `by` = 1). |
+| 17 | `price` | Ticks128 | 16 | New limit price, ticks. |
+| 33 | `qty` | uint64 | 8 | New open quantity, lots. |
+
+Only the limit price and the open quantity change. The order is found as for `CancelOrder`. The venue answers `OrderReplaced (115)` or `ReplaceRejected (116)` (for example 5 ZeroQuantity, 3 QuantityOutOfRange, 4 ZeroPrice, 15 UnknownOrder, 16 NotOwner, 1 NotActive).
+
+### ReportReplayRequest (104)
+
+Template id `104`, block length 8.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `from` | uint64 | 8 | First `acctSeq` to replay; values below 1 read as 1. |
+
+Replays the account's stored reports from `from`, with `replayed` = 1:
+
+1. `ReplayGap (119)` first if `from` is older than the oldest report still held.
+2. The reports, in `acctSeq` order, up to 1,000 per 5 ms step, only while the live queue is less than half full. Live reports keep flowing and can interleave.
+3. `ReplayComplete (120)` when the replay reaches the latest report.
+
+A new `ReportReplayRequest` replaces a replay in progress.
+
+### PlaceTrigger (105)
+
+Schema version 3.
+
+Template id `105`, block length 66, since schema version 3.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `clOrdId` | uint64 | 8 | Client id of the trigger, nonzero. |
+| 8 | `instrument` | uint32 | 4 | Instrument id. |
+| 12 | `side` | uint8 | 1 | 0 Buy, 1 Sell. |
+| 13 | `qty` | uint64 | 8 | Child quantity, lots, nonzero. |
+| 21 | `source` | uint8 | 1 | Price that fires it: 0 Last, 1 Mark, 2 Index. |
+| 22 | `op` | uint8 | 1 | 0 fires at or above `level`, 1 at or below. |
+| 23 | `level` | Ticks128 | 16 | Trigger level, ticks, nonzero. |
+| 39 | `ordType` | uint8 | 1 | Child type: 0 Limit, 1 Market. |
+| 40 | `price` | Ticks128 | 16 | Child limit price, ticks; nonzero for Limit, 0 for Market. |
+| 56 | `tif` | uint8 | 1 | Child time in force (Limit): 0 GTC, 1 IOC, 2 FOK. |
+| 57 | `reduceOnly` | uint8 | 1 | 1 reduce only, 0 not. |
+| 58 | `oco` | uint64 | 8 | One cancels other group: when a trigger of the group fires, the account's other open triggers of the group are cancelled. 0 for none. |
+
+| Check | Reject `reason` |
+|---|---|
+| `clOrdId` = 0 | 21 InvalidClOrdId |
+| `side`, `source`, `op`, `ordType`, `tif` or `reduceOnly` out of range | 25 Unsupported |
+| `qty` = 0 | 23 InvalidQuantity |
+| `level` = 0, limit child with `price` = 0, or market child with `price` not 0 | 22 InvalidPrice |
+| Header version below 3 | 25 Unsupported |
+
+The venue answers `TriggerAccepted (125)` or `TriggerRejected (126)`. When the trigger fires, `TriggerFired (127)` names the child order's `clOrdId`, and the child's own order reports follow.
+
+### CancelTrigger (106)
+
+Schema version 3.
+
+Template id `106`, block length 8, since schema version 3.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `clOrdId` | uint64 | 8 | Client id of the trigger. |
+
+`clOrdId` = 0 is 21 InvalidClOrdId. The venue answers `TriggerCancelled (128)` (reason 0) or `TriggerRejected (126)` (4 UnknownTrigger, 5 NotOwner, 6 Session).
+
+### Edge rejects
+
+Besides the checks above, an unknown template id or a message that does not decode is `EdgeReject` 25 Unsupported. When the gateway cannot hand a valid message to the venue: 19 IngressFull (queue full), 26 RunEnded, or 17 SessionNotOpen.
+
+## Application messages: server to client
+
+All reports belong to the account: every live session of the account receives every report, with `session` naming the owner session and `reqSession` the session whose request caused it. `acctSeq` numbers them from 1 for the account, across sessions and reconnects. Reports about an order carry its state after the event (`cumQty`, `cumCash`, `leaves`, `status`).
+
+### SessionInfo (110)
+
+First application message after EstablishmentAck.
+
+Template id `110`, block length 30.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `session` | uint32 | 4 | Session id assigned by the venue. |
+| 4 | `account` | uint32 | 4 | Account id. |
+| 8 | `cod` | uint8 | 1 | The `cod` value sent in `Credentials`: 0 account default, 1 on, 2 off. |
+| 9 | `cashDecimals` | uint32 | 4 | Decimal places of one cash quantum (6). |
+| 13 | `xyzQuantum` | Dec128 | 17 | Smallest XYZ amount (0.001). |
+
+### OrderAccepted (111)
+
+The order is on the book or being matched.
+
+Template id `111`, block length 115.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `acctSeq` | uint64 | 8 | Position of this report in the account report stream, from 1. Resume point for `ReportReplayRequest`. |
+| 8 | `seq` | uint64 | 8 | Venue output sequence number of the event. |
+| 16 | `index` | uint32 | 4 | Index of the output within `seq`. FIX `ExecID` is `seq.index`. |
+| 20 | `t` | uint64 | 8 | Simulated time of the event, ns since the Unix epoch. |
+| 28 | `session` | uint32 | 4 | Owner session of the order or event (0 for a venue order). |
+| 32 | `replayed` | uint8 | 1 | 1 when sent by a replay, else 0. |
+| 33 | `orderId` | uint64 | 8 | Venue order id (0 when the order does not exist). |
+| 41 | `clOrdId` | uint64 | 8 | Client order id the order is known by. |
+| 49 | `instrument` | uint32 | 4 | Instrument id. |
+| 53 | `side` | uint8 | 1 | 0 Buy, 1 Sell. |
+| 54 | `cumQty` | uint64 | 8 | Filled quantity so far, lots. |
+| 62 | `cumCash` | Quanta128 | 16 | Signed cash of the fills so far, quanta (10^-cashDecimals USDC). Negative for a buy. |
+| 78 | `leaves` | uint64 | 8 | Open quantity, lots. |
+| 86 | `status` | uint8 | 1 | Order status: 0 New, 1 PartiallyFilled, 2 Filled, 3 Cancelled, 4 Rejected. |
+| 87 | `reqRef` | uint64 | 8 | FIXP sequence number of the request this answers; 0 on an Unsequenced flow or when the request came from elsewhere. |
+| 95 | `reqSession` | uint32 | 4 | Session that sent the request (0 when none). |
+| 99 | `limit` | Ticks128 | 16 | Limit price, ticks. |
+
+### OrderRejected (112)
+
+The venue refused a new order. `orderId` is 0, `status` is 4, and `instrument` and `side` come from the request.
+
+Template id `112`, block length 103.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `acctSeq` | uint64 | 8 | Position of this report in the account report stream, from 1. Resume point for `ReportReplayRequest`. |
+| 8 | `seq` | uint64 | 8 | Venue output sequence number of the event. |
+| 16 | `index` | uint32 | 4 | Index of the output within `seq`. FIX `ExecID` is `seq.index`. |
+| 20 | `t` | uint64 | 8 | Simulated time of the event, ns since the Unix epoch. |
+| 28 | `session` | uint32 | 4 | Owner session of the order or event (0 for a venue order). |
+| 32 | `replayed` | uint8 | 1 | 1 when sent by a replay, else 0. |
+| 33 | `orderId` | uint64 | 8 | Venue order id (0 when the order does not exist). |
+| 41 | `clOrdId` | uint64 | 8 | Client order id the order is known by. |
+| 49 | `instrument` | uint32 | 4 | Instrument id. |
+| 53 | `side` | uint8 | 1 | 0 Buy, 1 Sell. |
+| 54 | `cumQty` | uint64 | 8 | Filled quantity so far, lots. |
+| 62 | `cumCash` | Quanta128 | 16 | Signed cash of the fills so far, quanta (10^-cashDecimals USDC). Negative for a buy. |
+| 78 | `leaves` | uint64 | 8 | Open quantity, lots. |
+| 86 | `status` | uint8 | 1 | Order status: 0 New, 1 PartiallyFilled, 2 Filled, 3 Cancelled, 4 Rejected. |
+| 87 | `reqRef` | uint64 | 8 | FIXP sequence number of the request this answers; 0 on an Unsequenced flow or when the request came from elsewhere. |
+| 95 | `reqSession` | uint32 | 4 | Session that sent the request (0 when none). |
+| 99 | `reason` | uint16 | 2 | Reject reason number (see [reject reasons](/sbe/schema/#reject-reasons)). |
+| 101 | `subCode` | uint16 | 2 | Book reject code when `reason` is 12 BookRefused, else 0. |
+
+Variable data `text` follows the block: `length` uint16, then `length` bytes. Reason suffix: the detail after the colon for AdmissionOther (8) and BookRefused (12); empty otherwise.
+
+### Fill (113)
+
+One fill of an order. A fill that completes the order is followed by `OrderDone` with `terminal` = 0.
+
+Template id `113`, block length 136.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `acctSeq` | uint64 | 8 | Position of this report in the account report stream, from 1. Resume point for `ReportReplayRequest`. |
+| 8 | `seq` | uint64 | 8 | Venue output sequence number of the event. |
+| 16 | `index` | uint32 | 4 | Index of the output within `seq`. FIX `ExecID` is `seq.index`. |
+| 20 | `t` | uint64 | 8 | Simulated time of the event, ns since the Unix epoch. |
+| 28 | `session` | uint32 | 4 | Owner session of the order or event (0 for a venue order). |
+| 32 | `replayed` | uint8 | 1 | 1 when sent by a replay, else 0. |
+| 33 | `orderId` | uint64 | 8 | Venue order id (0 when the order does not exist). |
+| 41 | `clOrdId` | uint64 | 8 | Client order id the order is known by. |
+| 49 | `instrument` | uint32 | 4 | Instrument id. |
+| 53 | `side` | uint8 | 1 | 0 Buy, 1 Sell. |
+| 54 | `cumQty` | uint64 | 8 | Filled quantity so far, lots. |
+| 62 | `cumCash` | Quanta128 | 16 | Signed cash of the fills so far, quanta (10^-cashDecimals USDC). Negative for a buy. |
+| 78 | `leaves` | uint64 | 8 | Open quantity, lots. |
+| 86 | `status` | uint8 | 1 | Order status: 0 New, 1 PartiallyFilled, 2 Filled, 3 Cancelled, 4 Rejected. |
+| 87 | `tradeId` | uint64 | 8 | Trade id. |
+| 95 | `liquidity` | uint8 | 1 | 0 Maker, 1 Taker. |
+| 96 | `price` | Ticks128 | 16 | Fill price, ticks. |
+| 112 | `qty` | uint64 | 8 | Fill quantity, lots. |
+| 120 | `fee` | Quanta128 | 16 | Fee, quanta, signed: negative for a rebate (since version 2). |
+
+### OrderDone (114)
+
+The order is finished: filled or cancelled.
+
+Template id `114`, block length 89.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `acctSeq` | uint64 | 8 | Position of this report in the account report stream, from 1. Resume point for `ReportReplayRequest`. |
+| 8 | `seq` | uint64 | 8 | Venue output sequence number of the event. |
+| 16 | `index` | uint32 | 4 | Index of the output within `seq`. FIX `ExecID` is `seq.index`. |
+| 20 | `t` | uint64 | 8 | Simulated time of the event, ns since the Unix epoch. |
+| 28 | `session` | uint32 | 4 | Owner session of the order or event (0 for a venue order). |
+| 32 | `replayed` | uint8 | 1 | 1 when sent by a replay, else 0. |
+| 33 | `orderId` | uint64 | 8 | Venue order id (0 when the order does not exist). |
+| 41 | `clOrdId` | uint64 | 8 | Client order id the order is known by. |
+| 49 | `instrument` | uint32 | 4 | Instrument id. |
+| 53 | `side` | uint8 | 1 | 0 Buy, 1 Sell. |
+| 54 | `cumQty` | uint64 | 8 | Filled quantity so far, lots. |
+| 62 | `cumCash` | Quanta128 | 16 | Signed cash of the fills so far, quanta (10^-cashDecimals USDC). Negative for a buy. |
+| 78 | `leaves` | uint64 | 8 | Open quantity, lots. |
+| 86 | `status` | uint8 | 1 | Order status: 0 New, 1 PartiallyFilled, 2 Filled, 3 Cancelled, 4 Rejected. |
+| 87 | `terminal` | uint8 | 1 | 0 Filled, 1 Cancelled. |
+| 88 | `cancelReason` | uint8 | 1 | When cancelled: 0 Requested, 1 IocRemainder, 2 EngineAbort, 3 ResidualRefused, 4 SelfTradePrevention, 5 MassCancel, 6 Liquidation, 7 AutoDeleverage, 8 ReplaceRejected, 9 SessionClose. 0 when filled. |
+
+### OrderReplaced (115)
+
+A replace was applied.
+
+Template id `115`, block length 123.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `acctSeq` | uint64 | 8 | Position of this report in the account report stream, from 1. Resume point for `ReportReplayRequest`. |
+| 8 | `seq` | uint64 | 8 | Venue output sequence number of the event. |
+| 16 | `index` | uint32 | 4 | Index of the output within `seq`. FIX `ExecID` is `seq.index`. |
+| 20 | `t` | uint64 | 8 | Simulated time of the event, ns since the Unix epoch. |
+| 28 | `session` | uint32 | 4 | Owner session of the order or event (0 for a venue order). |
+| 32 | `replayed` | uint8 | 1 | 1 when sent by a replay, else 0. |
+| 33 | `orderId` | uint64 | 8 | Venue order id (0 when the order does not exist). |
+| 41 | `clOrdId` | uint64 | 8 | Client order id the order is known by. |
+| 49 | `instrument` | uint32 | 4 | Instrument id. |
+| 53 | `side` | uint8 | 1 | 0 Buy, 1 Sell. |
+| 54 | `cumQty` | uint64 | 8 | Filled quantity so far, lots. |
+| 62 | `cumCash` | Quanta128 | 16 | Signed cash of the fills so far, quanta (10^-cashDecimals USDC). Negative for a buy. |
+| 78 | `leaves` | uint64 | 8 | Open quantity, lots. |
+| 86 | `status` | uint8 | 1 | Order status: 0 New, 1 PartiallyFilled, 2 Filled, 3 Cancelled, 4 Rejected. |
+| 87 | `reqRef` | uint64 | 8 | FIXP sequence number of the request this answers; 0 on an Unsequenced flow or when the request came from elsewhere. |
+| 95 | `reqSession` | uint32 | 4 | Session that sent the request (0 when none). |
+| 99 | `price` | Ticks128 | 16 | New limit price, ticks. |
+| 115 | `qty` | uint64 | 8 | New open quantity, lots. |
+
+### ReplaceRejected (116)
+
+The venue refused a replace.
+
+Template id `116`, block length 103.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `acctSeq` | uint64 | 8 | Position of this report in the account report stream, from 1. Resume point for `ReportReplayRequest`. |
+| 8 | `seq` | uint64 | 8 | Venue output sequence number of the event. |
+| 16 | `index` | uint32 | 4 | Index of the output within `seq`. FIX `ExecID` is `seq.index`. |
+| 20 | `t` | uint64 | 8 | Simulated time of the event, ns since the Unix epoch. |
+| 28 | `session` | uint32 | 4 | Owner session of the order or event (0 for a venue order). |
+| 32 | `replayed` | uint8 | 1 | 1 when sent by a replay, else 0. |
+| 33 | `orderId` | uint64 | 8 | Venue order id (0 when the order does not exist). |
+| 41 | `clOrdId` | uint64 | 8 | Client order id the order is known by. |
+| 49 | `instrument` | uint32 | 4 | Instrument id. |
+| 53 | `side` | uint8 | 1 | 0 Buy, 1 Sell. |
+| 54 | `cumQty` | uint64 | 8 | Filled quantity so far, lots. |
+| 62 | `cumCash` | Quanta128 | 16 | Signed cash of the fills so far, quanta (10^-cashDecimals USDC). Negative for a buy. |
+| 78 | `leaves` | uint64 | 8 | Open quantity, lots. |
+| 86 | `status` | uint8 | 1 | Order status: 0 New, 1 PartiallyFilled, 2 Filled, 3 Cancelled, 4 Rejected. |
+| 87 | `reqRef` | uint64 | 8 | FIXP sequence number of the request this answers; 0 on an Unsequenced flow or when the request came from elsewhere. |
+| 95 | `reqSession` | uint32 | 4 | Session that sent the request (0 when none). |
+| 99 | `reason` | uint16 | 2 | Reject reason number (see [reject reasons](/sbe/schema/#reject-reasons)). |
+| 101 | `subCode` | uint16 | 2 | Book reject code when `reason` is 12 BookRefused, else 0. |
+
+### CancelRejected (117)
+
+The venue refused a cancel.
+
+Template id `117`, block length 101.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `acctSeq` | uint64 | 8 | Position of this report in the account report stream, from 1. Resume point for `ReportReplayRequest`. |
+| 8 | `seq` | uint64 | 8 | Venue output sequence number of the event. |
+| 16 | `index` | uint32 | 4 | Index of the output within `seq`. FIX `ExecID` is `seq.index`. |
+| 20 | `t` | uint64 | 8 | Simulated time of the event, ns since the Unix epoch. |
+| 28 | `session` | uint32 | 4 | Owner session of the order or event (0 for a venue order). |
+| 32 | `replayed` | uint8 | 1 | 1 when sent by a replay, else 0. |
+| 33 | `orderId` | uint64 | 8 | Venue order id (0 when the order does not exist). |
+| 41 | `clOrdId` | uint64 | 8 | Client order id the order is known by. |
+| 49 | `instrument` | uint32 | 4 | Instrument id. |
+| 53 | `side` | uint8 | 1 | 0 Buy, 1 Sell. |
+| 54 | `cumQty` | uint64 | 8 | Filled quantity so far, lots. |
+| 62 | `cumCash` | Quanta128 | 16 | Signed cash of the fills so far, quanta (10^-cashDecimals USDC). Negative for a buy. |
+| 78 | `leaves` | uint64 | 8 | Open quantity, lots. |
+| 86 | `status` | uint8 | 1 | Order status: 0 New, 1 PartiallyFilled, 2 Filled, 3 Cancelled, 4 Rejected. |
+| 87 | `reqRef` | uint64 | 8 | FIXP sequence number of the request this answers; 0 on an Unsequenced flow or when the request came from elsewhere. |
+| 95 | `reqSession` | uint32 | 4 | Session that sent the request (0 when none). |
+| 99 | `reason` | uint16 | 2 | Reject reason number (see [reject reasons](/sbe/schema/#reject-reasons)). |
+
+### EdgeReject (118)
+
+The gateway refused a client message before it reached the venue. Not numbered in `acctSeq` and not replayed.
+
+Template id `118`, block length 28.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `refTemplate` | uint16 | 2 | Template id of the refused message. |
+| 2 | `reqRef` | uint64 | 8 | FIXP sequence number of the refused message (0 on Unsequenced). |
+| 10 | `clOrdId` | uint64 | 8 | Client order id of the refused message, or 0. |
+| 18 | `orderId` | uint64 | 8 | Order id of the refused message, or 0. |
+| 26 | `reason` | uint16 | 2 | Reject reason number (see [reject reasons](/sbe/schema/#reject-reasons)). |
+
+Variable data `text` follows the block: `length` uint16, then `length` bytes. Empty.
+
+### ReplayGap (119)
+
+Reports before `oldest` are no longer held.
+
+Template id `119`, block length 8.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `oldest` | uint64 | 8 | Oldest `acctSeq` still held; reports before it are gone. |
+
+### ReplayComplete (120)
+
+End of a replay.
+
+Template id `120`, block length 16.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `through` | uint64 | 8 | Last `acctSeq` replayed. |
+| 8 | `latest` | uint64 | 8 | Latest `acctSeq` of the account when the replay ended. |
+
+### SessionClosed (121)
+
+A session of the account closed.
+
+Template id `121`, block length 38.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `acctSeq` | uint64 | 8 | Position of this report in the account report stream, from 1. Resume point for `ReportReplayRequest`. |
+| 8 | `seq` | uint64 | 8 | Venue output sequence number of the event. |
+| 16 | `index` | uint32 | 4 | Index of the output within `seq`. FIX `ExecID` is `seq.index`. |
+| 20 | `t` | uint64 | 8 | Simulated time of the event, ns since the Unix epoch. |
+| 28 | `session` | uint32 | 4 | Owner session of the order or event (0 for a venue order). |
+| 32 | `replayed` | uint8 | 1 | 1 when sent by a replay, else 0. |
+| 33 | `closeReason` | uint8 | 1 | 0 Logout, 1 Disconnect, 2 HeartbeatTimeout, 3 SlowConsumer, 4 Operator. |
+| 34 | `cancelled` | uint32 | 4 | Orders cancelled by cancel on disconnect. |
+
+### AdlClose (122)
+
+A position was closed by auto deleveraging.
+
+Template id `122`, block length 71.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `acctSeq` | uint64 | 8 | Position of this report in the account report stream, from 1. Resume point for `ReportReplayRequest`. |
+| 8 | `seq` | uint64 | 8 | Venue output sequence number of the event. |
+| 16 | `index` | uint32 | 4 | Index of the output within `seq`. FIX `ExecID` is `seq.index`. |
+| 20 | `t` | uint64 | 8 | Simulated time of the event, ns since the Unix epoch. |
+| 28 | `session` | uint32 | 4 | Owner session of the order or event (0 for a venue order). |
+| 32 | `replayed` | uint8 | 1 | 1 when sent by a replay, else 0. |
+| 33 | `instrument` | uint32 | 4 | Instrument id. |
+| 37 | `side` | uint8 | 1 | Side of the position before the close: 0 long (Buy), 1 short (Sell). |
+| 38 | `lots` | uint64 | 8 | Lots closed. |
+| 46 | `position` | int64 | 8 | Position after the close, lots, signed. |
+| 54 | `cash` | Quanta128 | 16 | Gross cash of the close, quanta, signed. |
+| 70 | `atMark` | uint8 | 1 | 1 when closed at the mark. |
+
+### LiquidationStatus (123)
+
+A liquidation pass of the account started or ended.
+
+Template id `123`, block length 35.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `acctSeq` | uint64 | 8 | Position of this report in the account report stream, from 1. Resume point for `ReportReplayRequest`. |
+| 8 | `seq` | uint64 | 8 | Venue output sequence number of the event. |
+| 16 | `index` | uint32 | 4 | Index of the output within `seq`. FIX `ExecID` is `seq.index`. |
+| 20 | `t` | uint64 | 8 | Simulated time of the event, ns since the Unix epoch. |
+| 28 | `session` | uint32 | 4 | Owner session of the order or event (0 for a venue order). |
+| 32 | `replayed` | uint8 | 1 | 1 when sent by a replay, else 0. |
+| 33 | `state` | uint8 | 1 | 0 Started, 1 Ended. |
+| 34 | `outcome` | uint8 | 1 | On end: 1 Recovered, 2 Open, 3 Uncovered, 4 PlanUnavailable, 5 ClosedCovered, 6 ClosedByAdl; 0 on start. |
+
+### OrderRunEnded (124)
+
+The run ended. The server then terminates the session.
+
+Template id `124`, block length 8.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `feedSeq` | uint64 | 8 | Always 0. |
+
+### TriggerAccepted (125)
+
+A trigger was placed.
+
+Template id `125`, block length 119, since schema version 3.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `acctSeq` | uint64 | 8 | Position of this report in the account report stream, from 1. Resume point for `ReportReplayRequest`. |
+| 8 | `seq` | uint64 | 8 | Venue output sequence number of the event. |
+| 16 | `index` | uint32 | 4 | Index of the output within `seq`. FIX `ExecID` is `seq.index`. |
+| 20 | `t` | uint64 | 8 | Simulated time of the event, ns since the Unix epoch. |
+| 28 | `session` | uint32 | 4 | Owner session of the order or event (0 for a venue order). |
+| 32 | `replayed` | uint8 | 1 | 1 when sent by a replay, else 0. |
+| 33 | `reqRef` | uint64 | 8 | FIXP sequence number of the request this answers; 0 on an Unsequenced flow or when the request came from elsewhere. |
+| 41 | `reqSession` | uint32 | 4 | Session that sent the request (0 when none). |
+| 45 | `triggerId` | uint64 | 8 | Venue trigger id. |
+| 53 | `clOrdId` | uint64 | 8 | Client id of the trigger. |
+| 61 | `instrument` | uint32 | 4 | Instrument id. |
+| 65 | `side` | uint8 | 1 | 0 Buy, 1 Sell. |
+| 66 | `qty` | uint64 | 8 | Child quantity, lots. |
+| 74 | `source` | uint8 | 1 | 0 Last, 1 Mark, 2 Index. |
+| 75 | `op` | uint8 | 1 | 0 at or above, 1 at or below. |
+| 76 | `level` | Ticks128 | 16 | Trigger level, ticks. |
+| 92 | `ordType` | uint8 | 1 | Child type: 0 Limit, 1 Market. |
+| 93 | `price` | Ticks128 | 16 | Child limit price, ticks (0 for Market). |
+| 109 | `tif` | uint8 | 1 | Child time in force (0 for Market). |
+| 110 | `reduceOnly` | uint8 | 1 | 1 reduce only. |
+| 111 | `oco` | uint64 | 8 | One cancels other group, 0 for none. |
+
+### TriggerRejected (126)
+
+A trigger place or cancel was refused.
+
+Template id `126`, block length 54, since schema version 3.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `acctSeq` | uint64 | 8 | Position of this report in the account report stream, from 1. Resume point for `ReportReplayRequest`. |
+| 8 | `seq` | uint64 | 8 | Venue output sequence number of the event. |
+| 16 | `index` | uint32 | 4 | Index of the output within `seq`. FIX `ExecID` is `seq.index`. |
+| 20 | `t` | uint64 | 8 | Simulated time of the event, ns since the Unix epoch. |
+| 28 | `session` | uint32 | 4 | Owner session of the order or event (0 for a venue order). |
+| 32 | `replayed` | uint8 | 1 | 1 when sent by a replay, else 0. |
+| 33 | `reqRef` | uint64 | 8 | FIXP sequence number of the request this answers; 0 on an Unsequenced flow or when the request came from elsewhere. |
+| 41 | `reqSession` | uint32 | 4 | Session that sent the request (0 when none). |
+| 45 | `clOrdId` | uint64 | 8 | Client id of the trigger. |
+| 53 | `reason` | uint8 | 1 | 0 UnknownAccount, 1 UnknownInstrument, 2 Invalid, 3 DuplicateClOrdId, 4 UnknownTrigger, 5 NotOwner, 6 Session, 7 QuantityOutOfRange. |
+
+### TriggerFired (127)
+
+A trigger fired and sent its child order.
+
+Template id `127`, block length 57, since schema version 3.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `acctSeq` | uint64 | 8 | Position of this report in the account report stream, from 1. Resume point for `ReportReplayRequest`. |
+| 8 | `seq` | uint64 | 8 | Venue output sequence number of the event. |
+| 16 | `index` | uint32 | 4 | Index of the output within `seq`. FIX `ExecID` is `seq.index`. |
+| 20 | `t` | uint64 | 8 | Simulated time of the event, ns since the Unix epoch. |
+| 28 | `session` | uint32 | 4 | Owner session of the order or event (0 for a venue order). |
+| 32 | `replayed` | uint8 | 1 | 1 when sent by a replay, else 0. |
+| 33 | `triggerId` | uint64 | 8 | Venue trigger id. |
+| 41 | `clOrdId` | uint64 | 8 | Client order id of the child order. |
+| 49 | `qty` | uint64 | 8 | Child quantity, lots. |
+
+### TriggerCancelled (128)
+
+A trigger was cancelled.
+
+Template id `128`, block length 54, since schema version 3.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `acctSeq` | uint64 | 8 | Position of this report in the account report stream, from 1. Resume point for `ReportReplayRequest`. |
+| 8 | `seq` | uint64 | 8 | Venue output sequence number of the event. |
+| 16 | `index` | uint32 | 4 | Index of the output within `seq`. FIX `ExecID` is `seq.index`. |
+| 20 | `t` | uint64 | 8 | Simulated time of the event, ns since the Unix epoch. |
+| 28 | `session` | uint32 | 4 | Owner session of the order or event (0 for a venue order). |
+| 32 | `replayed` | uint8 | 1 | 1 when sent by a replay, else 0. |
+| 33 | `reqRef` | uint64 | 8 | FIXP sequence number of the request this answers; 0 on an Unsequenced flow or when the request came from elsewhere. |
+| 41 | `reqSession` | uint32 | 4 | Session that sent the request (0 when none). |
+| 45 | `triggerId` | uint64 | 8 | Venue trigger id. |
+| 53 | `reason` | uint8 | 1 | 0 Requested, 1 Liquidation, 2 ReduceOnly, 3 Oco, 4 Expired, 5 SessionClosed. |
+
+### TriggerDeferred (129)
+
+A trigger crossed its level past the per input cascade cap; it stays open and fires first at the next venue input.
+
+Template id `129`, block length 41, since schema version 3.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `acctSeq` | uint64 | 8 | Position of this report in the account report stream, from 1. Resume point for `ReportReplayRequest`. |
+| 8 | `seq` | uint64 | 8 | Venue output sequence number of the event. |
+| 16 | `index` | uint32 | 4 | Index of the output within `seq`. FIX `ExecID` is `seq.index`. |
+| 20 | `t` | uint64 | 8 | Simulated time of the event, ns since the Unix epoch. |
+| 28 | `session` | uint32 | 4 | Owner session of the order or event (0 for a venue order). |
+| 32 | `replayed` | uint8 | 1 | 1 when sent by a replay, else 0. |
+| 33 | `triggerId` | uint64 | 8 | Venue trigger id. |
+
+## Session layer reference
+
+FIXP messages use schema id `2748`, version `0`, little endian. `UUID` is 16 bytes. A `uint64` sequence number of `2^64-1` means none. Variable data is a `uint16` length followed by the bytes.
+
+### Negotiate (1)
+
+Client to server. Block 25.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `sessionId` | UUID | 16 | Session id chosen by the client: a non nil UUID, new for each connection |
+| 16 | `timestamp` | uint64 | 8 | Client time, ns since the Unix epoch |
+| 24 | `clientFlow` | uint8 | 1 | 1 Idempotent or 2 Unsequenced |
+
+Variable data `credentials`: `length` uint16, then the [Credentials (100)](#credentials-100) message, header included.
+
+### NegotiationResponse (2)
+
+Server to client. Block 25.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `sessionId` | UUID | 16 | From the Negotiate |
+| 16 | `requestTimestamp` | uint64 | 8 | `timestamp` of the Negotiate |
+| 24 | `serverFlow` | uint8 | 1 | 0 Recoverable |
+
+Variable data `credentials`: empty.
+
+### NegotiationReject (3)
+
+Server to client. Block 25: `sessionId` @0, `requestTimestamp` uint64 @16, `code` uint8 @24; variable data `reason`.
+
+| `code` | Name | Cause |
+|---|---|---|
+| 0 | Credentials | `Credentials` missing or undecodable, `cod` not 0 to 2, unknown account, or the token does not verify for the account |
+| 1 | FlowTypeNotSupported | `clientFlow` is not Idempotent or Unsequenced |
+| 2 | DuplicateId | `sessionId` already negotiated or live |
+| 3 | Unspecified | Nil `sessionId`, a second Negotiate with another id, or other |
+
+### Establish (5)
+
+Client to server. Block 36.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `sessionId` | UUID | 16 | From the Negotiate |
+| 16 | `timestamp` | uint64 | 8 | Client time, ns |
+| 24 | `keepaliveInterval` | uint32 | 4 | Client keepalive, ms: 100 to 3600000 |
+| 28 | `nextSeqNo` | uint64 | 8 | Next sequence number the client will send; `2^64-1` for none |
+
+Variable data `credentials`: the same account's [Credentials (100)](#credentials-100) again.
+
+### EstablishmentAck (6)
+
+Server to client. Block 36.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `sessionId` | UUID | 16 | From the Establish |
+| 16 | `requestTimestamp` | uint64 | 8 | `timestamp` of the Establish |
+| 24 | `keepaliveInterval` | uint32 | 4 | Server keepalive, ms: 1000 |
+| 28 | `nextSeqNo` | uint64 | 8 | Next sequence number the server will send |
+
+### EstablishmentReject (7)
+
+Server to client. Block 25: `sessionId` @0, `requestTimestamp` uint64 @16, `code` uint8 @24; variable data `reason`.
+
+| `code` | Name | Cause |
+|---|---|---|
+| 0 | Unnegotiated | No successful Negotiate for this `sessionId` |
+| 1 | AlreadyEstablished | The session is already established |
+| 3 | KeepaliveInterval | `keepaliveInterval` outside 100 ms to 1 h |
+| 4 | Credentials | Credentials undecodable, for another account than the Negotiate, or no longer valid |
+| 5 | Unspecified | The venue refused the session; `reason` is `UnknownAccount`, `NotExternal`, `SessionLimit`, `IngressFull` or `RunEnded` |
+
+### Other session messages
+
+| Template | Message | Block | Fields |
+|---|---|---|---|
+| 8 | Sequence | 8 | `nextSeqNo` uint64 @0 |
+| 9 | Context | 24 | `sessionId` @0, `nextSeqNo` uint64 @16 |
+| 10 | UnsequencedHeartbeat | 0 | None |
+| 11 | RetransmitRequest | 36 | `sessionId` @0, `timestamp` uint64 @16, `fromSeqNo` uint64 @24, `count` uint32 @32 |
+| 12 | Retransmission | 36 | `sessionId` @0, `requestTimestamp` uint64 @16, `nextSeqNo` uint64 @24, `count` uint32 @32 |
+| 13 | RetransmitReject | 25 | `sessionId` @0, `requestTimestamp` uint64 @16, `code` uint8 @24 (0 OutOfRange, 1 InvalidSession, 2 RequestLimitExceeded); var `reason` |
+| 14 | Terminate | 17 | `sessionId` @0, `code` uint8 @16 (0 Finished, 1 UnspecifiedError, 2 ReRequestOutOfBounds, 3 ReRequestInProgress); var `reason` |
+| 15 | FinishedSending | 24 | `sessionId` @0, `lastSeqNo` uint64 @16 |
+| 16 | FinishedReceiving | 16 | `sessionId` @0 |
+| 17 | Applied | 12 | `fromSeqNo` uint64 @0, `count` uint32 @8 |
+| 18 | NotApplied | 12 | `fromSeqNo` uint64 @0, `count` uint32 @8 |

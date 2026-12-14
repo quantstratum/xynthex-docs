@@ -1,0 +1,1022 @@
+---
+title: FIX dictionary
+description: Every tag of the Xynthex FIX 4.4 data dictionary, with types and enumerated values, including the custom tags in the 20000 range.
+sidebar:
+  order: 4
+---
+
+The gateway validates inbound messages against the Xynthex FIX 4.4 data dictionary: the standard FIX 4.4 dictionary in QuickFIX XML format with the changes listed below. The file is [`xynthex-fix44.xml`](https://github.com/quantstratum/xynthex/blob/main/crates/xynthex-fix/dict/xynthex-fix44.xml) in the Xynthex repository.
+
+## Changes to standard FIX 4.4
+
+| Item | Change |
+|---|---|
+| `MsgType (35)`, `RefMsgType (372)` | Add `U1` AccountReportRequest, `U2` AccountReportStatus, `U3` LiquidationReport |
+| `ExecType (150)` | Adds `L` (triggered or activated by system), used when a trigger fires |
+| `Currency (15)` | Type `STRING` instead of `CURRENCY`, so `USDC` validates |
+| `Logon (A)` | Adds `20001`, `20017`, `20018` |
+| `NewOrderSingle (D)` | Adds `20019` |
+| `ExecutionReport (8)` | Adds `20002`, `20003`, `20006` (required), `20010` to `20013`, `20019`, `20020` |
+| `OrderCancelReject (9)` | Adds `20002`, `20003`, `20006` (required) |
+| `SecurityList (y)` | Adds top level `Text (58)`; `NoRelatedSym` entries add `969`, `20014`, `20016`, `326` |
+
+## Custom fields
+
+| Tag | Name | Type | Messages | Description |
+|---|---|---|---|---|
+| 20001 | CancelOnDisconnect | BOOLEAN | `A` | Cancel this session's resting orders when it closes (`Y`/`N`); absent: account default |
+| 20002 | AccountSeq | SEQNUM | `8`, `9`, `U2`, `U3` | Position of the report in the account report stream, from 1 |
+| 20003 | AccountReportReqID | STRING | `8`, `9`, `U1`, `U2`, `U3` | Id of an account report replay request |
+| 20004 | FromAccountSeq | SEQNUM | `U1` | First `AccountSeq` to replay |
+| 20005 | AccountReportStatusType | INT | `U2` | `0` gap marker, `1` end marker |
+| 20006 | OwnerSession | INT | `8`, `9`, `U3` | Session that owns the order or event; `0` for a venue order |
+| 20007 | LatestAccountSeq | SEQNUM | `U2` | Latest `AccountSeq` of the account |
+| 20008 | LiquidationStatus | INT | `U3` | `0` liquidation started, `1` ended |
+| 20009 | LiquidationOutcome | STRING | `U3` | Outcome name on end |
+| 20010 | AdlLots | QTY | `8` | Lots closed by auto deleveraging |
+| 20011 | AdlPosition | INT | `8` | Position after the ADL close, signed lots |
+| 20012 | AdlCash | STRING | `8` | Gross cash of the ADL close, signed quanta |
+| 20013 | AdlAtMark | BOOLEAN | `8` | `Y` when the ADL close was at the mark |
+| 20014 | LotSize | FLOAT | `y` | Size of one lot |
+| 20016 | MaxTradeVol | QTY | `y` | Maximum order quantity, lots |
+| 20017 | CashDecimals | INT | `A` | Decimal places of one cash quantum (`6`) |
+| 20018 | XyzQuantum | FLOAT | `A` | Smallest XYZ amount (`0.001`) |
+| 20019 | TriggerSource | INT | `8`, `D` | `1` last price, `2` mark price, `3` index |
+| 20020 | TriggerDirection | INT | `8` | `1` fires at or above, `2` at or below |
+
+`MinPriceIncrement (969)` is a standard FIX tag added to `SecurityList` entries (tick size).
+
+## Custom messages
+
+| MsgType | Name | Fields (required in bold) |
+|---|---|---|
+| `U1` | AccountReportRequest | **20003**, **20004** |
+| `U2` | AccountReportStatus | **20003**, **20005**, **20002**, 20007 |
+| `U3` | LiquidationReport | **1**, **20008**, 20009, **20002**, **20006**, **60**, 20003 |
+
+See [account report replay](/fix/execution-reports/#account-report-replay).
+
+## Messages used by Xynthex
+
+| MsgType | Name | Direction | Page |
+|---|---|---|---|
+| `A` | Logon | Both | [Session](/fix/session/#logon-35a) |
+| `0` | Heartbeat | Both | [Session](/fix/session/#heartbeats-and-test-requests) |
+| `1` | TestRequest | Both | [Session](/fix/session/#heartbeats-and-test-requests) |
+| `2` | ResendRequest | Both | [Session](/fix/session/#sequence-numbers) |
+| `3` | Reject | Server to client | [Session](/fix/session/#session-level-reject-353) |
+| `4` | SequenceReset | Both | [Session](/fix/session/#sequence-numbers) |
+| `5` | Logout | Both | [Session](/fix/session/#logout-355) |
+| `D` | NewOrderSingle | Client to server | [Order entry](/fix/order-entry/#newordersingle-d) |
+| `F` | OrderCancelRequest | Client to server | [Order entry](/fix/order-entry/#ordercancelrequest-f) |
+| `G` | OrderCancelReplaceRequest | Client to server | [Order entry](/fix/order-entry/#ordercancelreplacerequest-g) |
+| `x` | SecurityListRequest | Client to server | [Order entry](/fix/order-entry/#securitylistrequest-x) |
+| `y` | SecurityList | Server to client | [Order entry](/fix/order-entry/#securitylist-y) |
+| `f` | SecurityStatus | Server to client | [Order entry](/fix/order-entry/#securitylist-y) |
+| `8` | ExecutionReport | Server to client | [Execution reports](/fix/execution-reports/#executionreport-8) |
+| `9` | OrderCancelReject | Server to client | [Execution reports](/fix/execution-reports/#ordercancelreject-9) |
+| `j` | BusinessMessageReject | Server to client | [Execution reports](/fix/execution-reports/#businessmessagereject-j) |
+| `U1` | AccountReportRequest | Client to server | [Execution reports](/fix/execution-reports/#accountreportrequest-u1) |
+| `U2` | AccountReportStatus | Server to client | [Execution reports](/fix/execution-reports/#accountreportstatus-u2) |
+| `U3` | LiquidationReport | Server to client | [Execution reports](/fix/execution-reports/#liquidationreport-u3) |
+
+The dictionary defines the other FIX 4.4 messages too; the gateway answers them with `BusinessMessageReject` `380=3`.
+
+## All fields
+
+932 fields, sorted by tag. Custom fields are in bold. Values are the enumerations the validator accepts; a field without values accepts any value of its type.
+
+| Tag | Name | Type | Values |
+|---|---|---|---|
+| 1 | Account | STRING |  |
+| 2 | AdvId | STRING |  |
+| 3 | AdvRefID | STRING |  |
+| 4 | AdvSide | CHAR | `B` Buy, `S` Sell, `T` Trade, `X` Cross |
+| 5 | AdvTransType | STRING | `C` Cancel, `N` New, `R` Replace |
+| 6 | AvgPx | PRICE |  |
+| 7 | BeginSeqNo | SEQNUM |  |
+| 8 | BeginString | STRING |  |
+| 9 | BodyLength | LENGTH |  |
+| 10 | CheckSum | STRING |  |
+| 11 | ClOrdID | STRING |  |
+| 12 | Commission | AMT |  |
+| 13 | CommType | CHAR | `1` PerUnit, `2` Percent, `3` Absolute, `4` PercentageWaivedCashDiscount, `5` PercentageWaivedEnhancedUnits, `6` PointsPerBondOrContract |
+| 14 | CumQty | QTY |  |
+| 15 | Currency | STRING |  |
+| 16 | EndSeqNo | SEQNUM |  |
+| 17 | ExecID | STRING |  |
+| 18 | ExecInst | MULTIPLESTRINGVALUE | `0` StayOnOfferSide, `1` NotHeld, `2` Work, `3` GoAlong, `4` OverTheDay, `5` Held, `6` ParticipateDoNotInitiate, `7` StrictScale, `8` TryToScale, `9` StayOnBidSide, `A` NoCross, `B` OKToCross, `C` CallFirst, `D` PercentOfVolume, `E` DoNotIncrease, `F` DoNotReduce, `G` AllOrNone, `H` ReinstateOnSystemFailure, `I` InstitutionsOnly, `J` ReinstateOnTradingHalt, `K` CancelOnTradingHalt, `L` LastPeg, `M` MidPricePeg, `N` NonNegotiable, `O` OpeningPeg, `P` MarketPeg, `Q` CancelOnSystemFailure, `R` PrimaryPeg, `S` Suspend, `T` FixedPegToLocalBestBidOrOfferAtTimeOfOrder, `U` CustomerDisplayInstruction, `V` Netting, `W` PegToVWAP, `X` TradeAlong, `Y` TryToStop, `Z` CancelIfNotBest, `a` TrailingStopPeg, `b` StrictLimit, `c` IgnorePriceValidityChecks, `d` PegToLimitPrice, `e` WorkToTargetStrategy |
+| 19 | ExecRefID | STRING |  |
+| 21 | HandlInst | CHAR | `1` AutomatedExecutionNoIntervention, `2` AutomatedExecutionInterventionOK, `3` ManualOrder |
+| 22 | SecurityIDSource | STRING | `1` CUSIP, `2` SEDOL, `3` QUIK, `4` ISINNumber, `5` RICCode, `6` ISOCurrencyCode, `7` ISOCountryCode, `8` ExchangeSymbol, `9` ConsolidatedTapeAssociation, `A` BloombergSymbol, `B` Wertpapier, `C` Dutch, `D` Valoren, `E` Sicovam, `F` Belgian, `G` Common, `H` ClearingHouse, `I` ISDAFpMLSpecification, `J` OptionPriceReportingAuthority |
+| 23 | IOIID | STRING |  |
+| 25 | IOIQltyInd | CHAR | `H` High, `L` Low, `M` Medium |
+| 26 | IOIRefID | STRING |  |
+| 27 | IOIQty | STRING | `L` Large, `M` Medium, `S` Small |
+| 28 | IOITransType | CHAR | `C` Cancel, `N` New, `R` Replace |
+| 29 | LastCapacity | CHAR | `1` Agent, `2` CrossAsAgent, `3` CrossAsPrincipal, `4` Principal |
+| 30 | LastMkt | EXCHANGE |  |
+| 31 | LastPx | PRICE |  |
+| 32 | LastQty | QTY |  |
+| 33 | NoLinesOfText | NUMINGROUP |  |
+| 34 | MsgSeqNum | SEQNUM |  |
+| 35 | MsgType | STRING | `0` Heartbeat, `1` TestRequest, `2` ResendRequest, `3` Reject, `4` SequenceReset, `5` Logout, `6` IOI, `7` Advertisement, `8` ExecutionReport, `9` OrderCancelReject, `A` Logon, `AA` DerivativeSecurityList, `AB` NewOrderMultileg, `AC` MultilegOrderCancelReplace, `AD` TradeCaptureReportRequest, `AE` TradeCaptureReport, `AF` OrderMassStatusRequest, `AG` QuoteRequestReject, `AH` RFQRequest, `AI` QuoteStatusReport, `AJ` QuoteResponse, `AK` Confirmation, `AL` PositionMaintenanceRequest, `AM` PositionMaintenanceReport, `AN` RequestForPositions, `AO` RequestForPositionsAck, `AP` PositionReport, `AQ` TradeCaptureReportRequestAck, `AR` TradeCaptureReportAck, `AS` AllocationReport, `AT` AllocationReportAck, `AU` ConfirmationAck, `AV` SettlementInstructionRequest, `AW` AssignmentReport, `AX` CollateralRequest, `AY` CollateralAssignment, `AZ` CollateralResponse, `B` News, `BA` CollateralReport, `BB` CollateralInquiry, `BC` NetworkCounterpartySystemStatusRequest, `BD` NetworkCounterpartySystemStatusResponse, `BE` UserRequest, `BF` UserResponse, `BG` CollateralInquiryAck, `BH` ConfirmationRequest, `C` Email, `D` NewOrderSingle, `E` NewOrderList, `F` OrderCancelRequest, `G` OrderCancelReplaceRequest, `H` OrderStatusRequest, `J` AllocationInstruction, `K` ListCancelRequest, `L` ListExecute, `M` ListStatusRequest, `N` ListStatus, `P` AllocationInstructionAck, `Q` DontKnowTrade, `R` QuoteRequest, `S` Quote, `T` SettlementInstructions, `U1` ACCOUNT_REPORT_REQUEST, `U2` ACCOUNT_REPORT_STATUS, `U3` LIQUIDATION_REPORT, `V` MarketDataRequest, `W` MarketDataSnapshotFullRefresh, `X` MarketDataIncrementalRefresh, `Y` MarketDataRequestReject, `Z` QuoteCancel, `a` QuoteStatusRequest, `b` MassQuoteAcknowledgement, `c` SecurityDefinitionRequest, `d` SecurityDefinition, `e` SecurityStatusRequest, `f` SecurityStatus, `g` TradingSessionStatusRequest, `h` TradingSessionStatus, `i` MassQuote, `j` BusinessMessageReject, `k` BidRequest, `l` BidResponse, `m` ListStrikePrice, `n` XMLNonFIX, `o` RegistrationInstructions, `p` RegistrationInstructionsResponse, `q` OrderMassCancelRequest, `r` OrderMassCancelReport, `s` NewOrderCross, `t` CrossOrderCancelReplaceRequest, `u` CrossOrderCancelRequest, `v` SecurityTypeRequest, `w` SecurityTypes, `x` SecurityListRequest, `y` SecurityList, `z` DerivativeSecurityListRequest |
+| 36 | NewSeqNo | SEQNUM |  |
+| 37 | OrderID | STRING |  |
+| 38 | OrderQty | QTY |  |
+| 39 | OrdStatus | CHAR | `0` New, `1` PartiallyFilled, `2` Filled, `3` DoneForDay, `4` Canceled, `5` Replaced, `6` PendingCancel, `7` Stopped, `8` Rejected, `9` Suspended, `A` PendingNew, `B` Calculated, `C` Expired, `D` AcceptedForBidding, `E` PendingReplace |
+| 40 | OrdType | CHAR | `1` Market, `2` Limit, `3` Stop, `4` StopLimit, `6` WithOrWithout, `7` LimitOrBetter, `8` LimitWithOrWithout, `9` OnBasis, `D` PreviouslyQuoted, `E` PreviouslyIndicated, `G` ForexSwap, `I` Funari, `J` MarketIfTouched, `K` MarketWithLeftOverAsLimit, `L` PreviousFundValuationPoint, `M` NextFundValuationPoint, `P` Pegged |
+| 41 | OrigClOrdID | STRING |  |
+| 42 | OrigTime | UTCTIMESTAMP |  |
+| 43 | PossDupFlag | BOOLEAN | `N` OriginalTransmission, `Y` PossibleDuplicate |
+| 44 | Price | PRICE |  |
+| 45 | RefSeqNum | SEQNUM |  |
+| 48 | SecurityID | STRING |  |
+| 49 | SenderCompID | STRING |  |
+| 50 | SenderSubID | STRING |  |
+| 52 | SendingTime | UTCTIMESTAMP |  |
+| 53 | Quantity | QTY |  |
+| 54 | Side | CHAR | `1` Buy, `2` Sell, `3` BuyMinus, `4` SellPlus, `5` SellShort, `6` SellShortExempt, `7` Undisclosed, `8` Cross, `9` CrossShort, `A` CrossShortExempt, `B` AsDefined, `C` Opposite, `D` Subscribe, `E` Redeem, `F` Lend, `G` Borrow |
+| 55 | Symbol | STRING |  |
+| 56 | TargetCompID | STRING |  |
+| 57 | TargetSubID | STRING |  |
+| 58 | Text | STRING |  |
+| 59 | TimeInForce | CHAR | `0` Day, `1` GoodTillCancel, `2` AtTheOpening, `3` ImmediateOrCancel, `4` FillOrKill, `5` GoodTillCrossing, `6` GoodTillDate, `7` AtTheClose |
+| 60 | TransactTime | UTCTIMESTAMP |  |
+| 61 | Urgency | CHAR | `0` Normal, `1` Flash, `2` Background |
+| 62 | ValidUntilTime | UTCTIMESTAMP |  |
+| 63 | SettlType | CHAR | `0` Regular, `1` Cash, `2` NextDay, `3` TPlus2, `4` TPlus3, `5` TPlus4, `6` Future, `7` WhenAndIfIssued, `8` SellersOption, `9` TPlus5 |
+| 64 | SettlDate | LOCALMKTDATE |  |
+| 65 | SymbolSfx | STRING |  |
+| 66 | ListID | STRING |  |
+| 67 | ListSeqNo | INT |  |
+| 68 | TotNoOrders | INT |  |
+| 69 | ListExecInst | STRING |  |
+| 70 | AllocID | STRING |  |
+| 71 | AllocTransType | CHAR | `0` New, `1` Replace, `2` Cancel |
+| 72 | RefAllocID | STRING |  |
+| 73 | NoOrders | NUMINGROUP |  |
+| 74 | AvgPxPrecision | INT |  |
+| 75 | TradeDate | LOCALMKTDATE |  |
+| 77 | PositionEffect | CHAR | `C` Close, `F` FIFO, `O` Open, `R` Rolled |
+| 78 | NoAllocs | NUMINGROUP |  |
+| 79 | AllocAccount | STRING |  |
+| 80 | AllocQty | QTY |  |
+| 81 | ProcessCode | CHAR | `0` Regular, `1` SoftDollar, `2` StepIn, `3` StepOut, `4` SoftDollarStepIn, `5` SoftDollarStepOut, `6` PlanSponsor |
+| 82 | NoRpts | INT |  |
+| 83 | RptSeq | INT |  |
+| 84 | CxlQty | QTY |  |
+| 85 | NoDlvyInst | NUMINGROUP |  |
+| 87 | AllocStatus | INT | `0` Accepted, `1` BlockLevelReject, `2` AccountLevelReject, `3` Received, `4` Incomplete, `5` RejectedByIntermediary |
+| 88 | AllocRejCode | INT | `0` UnknownAccount, `1` IncorrectQuantity, `10` UnknownOrStaleExecID, `11` MismatchedData, `12` UnknownClOrdID, `13` WarehouseRequestRejected, `2` IncorrectAveragePrice, `3` UnknownExecutingBrokerMnemonic, `4` CommissionDifference, `5` UnknownOrderID, `6` UnknownListID, `7` OtherSeeText, `8` IncorrectAllocatedQuantity, `9` CalculationDifference |
+| 89 | Signature | DATA |  |
+| 90 | SecureDataLen | LENGTH |  |
+| 91 | SecureData | DATA |  |
+| 93 | SignatureLength | LENGTH |  |
+| 94 | EmailType | CHAR | `0` New, `1` Reply, `2` AdminReply |
+| 95 | RawDataLength | LENGTH |  |
+| 96 | RawData | DATA |  |
+| 97 | PossResend | BOOLEAN | `N` OriginalTransmission, `Y` PossibleResend |
+| 98 | EncryptMethod | INT | `0` None, `1` PKCS, `2` DES, `3` PKCSDES, `4` PGPDES, `5` PGPDESMD5, `6` PEM |
+| 99 | StopPx | PRICE |  |
+| 100 | ExDestination | EXCHANGE |  |
+| 102 | CxlRejReason | INT | `0` TooLateToCancel, `1` UnknownOrder, `2` BrokerCredit, `3` OrderAlreadyInPendingStatus, `4` UnableToProcessOrderMassCancelRequest, `5` OrigOrdModTime, `6` DuplicateClOrdID, `99` Other |
+| 103 | OrdRejReason | INT | `0` BrokerCredit, `1` UnknownSymbol, `10` InvalidInvestorID, `11` UnsupportedOrderCharacteristic, `12` SurveillanceOption, `13` IncorrectQuantity, `14` IncorrectAllocatedQuantity, `15` UnknownAccount, `2` ExchangeClosed, `3` OrderExceedsLimit, `4` TooLateToEnter, `5` UnknownOrder, `6` DuplicateOrder, `7` DuplicateOfAVerballyCommunicatedOrder, `8` StaleOrder, `9` TradeAlongRequired, `99` Other |
+| 104 | IOIQualifier | CHAR | `A` AllOrNone, `B` MarketOnClose, `C` AtTheClose, `D` VWAP, `I` InTouchWith, `L` Limit, `M` MoreBehind, `O` AtTheOpen, `P` TakingAPosition, `Q` AtTheMarket, `R` ReadyToTrade, `S` PortfolioShown, `T` ThroughTheDay, `V` Versus, `W` Indication, `X` CrossingOpportunity, `Y` AtTheMidpoint, `Z` PreOpen |
+| 106 | Issuer | STRING |  |
+| 107 | SecurityDesc | STRING |  |
+| 108 | HeartBtInt | INT |  |
+| 110 | MinQty | QTY |  |
+| 111 | MaxFloor | QTY |  |
+| 112 | TestReqID | STRING |  |
+| 113 | ReportToExch | BOOLEAN | `N` SenderReports, `Y` ReceiverReports |
+| 114 | LocateReqd | BOOLEAN | `N` No, `Y` Yes |
+| 115 | OnBehalfOfCompID | STRING |  |
+| 116 | OnBehalfOfSubID | STRING |  |
+| 117 | QuoteID | STRING |  |
+| 118 | NetMoney | AMT |  |
+| 119 | SettlCurrAmt | AMT |  |
+| 120 | SettlCurrency | CURRENCY |  |
+| 121 | ForexReq | BOOLEAN | `N` DoNotExecuteForexAfterSecurityTrade, `Y` ExecuteForexAfterSecurityTrade |
+| 122 | OrigSendingTime | UTCTIMESTAMP |  |
+| 123 | GapFillFlag | BOOLEAN | `N` SequenceReset, `Y` GapFillMessage |
+| 124 | NoExecs | NUMINGROUP |  |
+| 126 | ExpireTime | UTCTIMESTAMP |  |
+| 127 | DKReason | CHAR | `A` UnknownSymbol, `B` WrongSide, `C` QuantityExceedsOrder, `D` NoMatchingOrder, `E` PriceExceedsLimit, `F` CalculationDifference, `Z` Other |
+| 128 | DeliverToCompID | STRING |  |
+| 129 | DeliverToSubID | STRING |  |
+| 130 | IOINaturalFlag | BOOLEAN | `N` NotNatural, `Y` Natural |
+| 131 | QuoteReqID | STRING |  |
+| 132 | BidPx | PRICE |  |
+| 133 | OfferPx | PRICE |  |
+| 134 | BidSize | QTY |  |
+| 135 | OfferSize | QTY |  |
+| 136 | NoMiscFees | NUMINGROUP |  |
+| 137 | MiscFeeAmt | AMT |  |
+| 138 | MiscFeeCurr | CURRENCY |  |
+| 139 | MiscFeeType | STRING | `1` Regulatory, `10` PerTransaction, `11` Conversion, `12` Agent, `2` Tax, `3` LocalCommission, `4` ExchangeFees, `5` Stamp, `6` Levy, `7` Other, `8` Markup, `9` ConsumptionTax |
+| 140 | PrevClosePx | PRICE |  |
+| 141 | ResetSeqNumFlag | BOOLEAN | `N` No, `Y` Yes |
+| 142 | SenderLocationID | STRING |  |
+| 143 | TargetLocationID | STRING |  |
+| 144 | OnBehalfOfLocationID | STRING |  |
+| 145 | DeliverToLocationID | STRING |  |
+| 146 | NoRelatedSym | NUMINGROUP |  |
+| 147 | Subject | STRING |  |
+| 148 | Headline | STRING |  |
+| 149 | URLLink | STRING |  |
+| 150 | ExecType | CHAR | `0` New, `3` DoneForDay, `4` Canceled, `5` Replaced, `6` PendingCancel, `7` Stopped, `8` Rejected, `9` Suspended, `A` PendingNew, `B` Calculated, `C` Expired, `D` Restated, `E` PendingReplace, `F` Trade, `G` TradeCorrect, `H` TradeCancel, `I` OrderStatus, `L` TRIGGERED_OR_ACTIVATED_BY_SYSTEM |
+| 151 | LeavesQty | QTY |  |
+| 152 | CashOrderQty | QTY |  |
+| 153 | AllocAvgPx | PRICE |  |
+| 154 | AllocNetMoney | AMT |  |
+| 155 | SettlCurrFxRate | FLOAT |  |
+| 156 | SettlCurrFxRateCalc | CHAR | `D` Divide, `M` Multiply |
+| 157 | NumDaysInterest | INT |  |
+| 158 | AccruedInterestRate | PERCENTAGE |  |
+| 159 | AccruedInterestAmt | AMT |  |
+| 160 | SettlInstMode | CHAR | `1` StandingInstructionsProvided, `4` SpecificOrderForASingleAccount, `5` RequestReject |
+| 161 | AllocText | STRING |  |
+| 162 | SettlInstID | STRING |  |
+| 163 | SettlInstTransType | CHAR | `C` Cancel, `N` New, `R` Replace, `T` Restate |
+| 164 | EmailThreadID | STRING |  |
+| 165 | SettlInstSource | CHAR | `1` BrokerCredit, `2` Institution, `3` Investor |
+| 167 | SecurityType | STRING | `ABS` AssetBackedSecurities, `AMENDED` Amended, `AN` OtherAnticipationNotes, `BA` BankersAcceptance, `BN` BankNotes, `BOX` BillOfExchanges, `BRADY` BradyBond, `BRIDGE` BridgeLoan, `BUYSELL` BuySellback, `CB` ConvertibleBond, `CD` CertificateOfDeposit, `CL` CallLoans, `CMBS` Corp, `CMO` CollateralizedMortgageObligation, `COFO` CertificateOfObligation, `COFP` CertificateOfParticipation, `CORP` CorporateBond, `CP` CommercialPaper, `CPP` CorporatePrivatePlacement, `CS` CommonStock, `DEFLTED` Defaulted, `DINP` DebtorInPossession, `DN` DepositNotes, `DUAL` DualCurrency, `EUCD` EuroCertificateOfDeposit, `EUCORP` EuroCorporateBond, `EUCP` EuroCommercialPaper, `EUSOV` EuroSovereigns, `EUSUPRA` EuroSupranationalCoupons, `FAC` FederalAgencyCoupon, `FADN` FederalAgencyDiscountNote, `FOR` ForeignExchangeContract, `FORWARD` Forward, `FUT` Future, `GO` GeneralObligationBonds, `IET` IOETTEMortgage, `LOFC` LetterOfCredit, `LQN` LiquidityNote, `MATURED` Matured, `MBS` MortgageBackedSecurities, `MF` MutualFund, `MIO` MortgageInterestOnly, `MLEG` MultilegInstrument, `MPO` MortgagePrincipalOnly, `MPP` MortgagePrivatePlacement, `MPT` MiscellaneousPassThrough, `MT` MandatoryTender, `MTN` MediumTermNotes, `NONE` NoSecurityType, `ONITE` Overnight, `OPT` Option, `PEF` PrivateExportFunding, `PFAND` Pfandbriefe, `PN` PromissoryNote, `PS` PreferredStock, `PZFJ` PlazosFijos, `RAN` RevenueAnticipationNote, `REPLACD` Replaced, `REPO` Repurchase, `RETIRED` Retired, `REV` RevenueBonds, `RVLV` RevolverLoan, `RVLVTRM` Revolver, `SECLOAN` SecuritiesLoan, `SECPLEDGE` SecuritiesPledge, `SPCLA` SpecialAssessment, `SPCLO` SpecialObligation, `SPCLT` SpecialTax, `STN` ShortTermLoanNote, `STRUCT` StructuredNotes, `SUPRA` USDSupranationalCoupons, `SWING` SwingLineFacility, `TAN` TaxAnticipationNote, `TAXA` TaxAllocation, `TBA` ToBeAnnounced, `TBILL` USTreasuryBill, `TBOND` USTreasuryBond, `TCAL` PrincipalStripOfACallableBondOrNote, `TD` TimeDeposit, `TECP` TaxExemptCommercialPaper, `TERM` TermLoan, `TINT` InterestStripFromAnyBondOrNote, `TIPS` TreasuryInflationProtectedSecurities, `TNOTE` USTreasuryNote, `TPRN` PrincipalStripFromANonCallableBondOrNote, `TRAN` TaxRevenueAnticipationNote, `UST` USTreasuryNoteOld, `USTB` USTreasuryBillOld, `VRDN` VariableRateDemandNote, `WAR` Warrant, `WITHDRN` Withdrawn, `XCN` ExtendedCommNote, `XLINKD` IndexedLinked, `YANK` YankeeCorporateBond, `YCD` YankeeCertificateOfDeposit |
+| 168 | EffectiveTime | UTCTIMESTAMP |  |
+| 169 | StandInstDbType | INT | `0` Other, `1` DTCSID, `2` ThomsonALERT, `3` AGlobalCustodian, `4` AccountNet |
+| 170 | StandInstDbName | STRING |  |
+| 171 | StandInstDbID | STRING |  |
+| 172 | SettlDeliveryType | INT | `0` Versus, `1` Free, `2` TriParty, `3` HoldInCustody |
+| 188 | BidSpotRate | PRICE |  |
+| 189 | BidForwardPoints | PRICEOFFSET |  |
+| 190 | OfferSpotRate | PRICE |  |
+| 191 | OfferForwardPoints | PRICEOFFSET |  |
+| 192 | OrderQty2 | QTY |  |
+| 193 | SettlDate2 | LOCALMKTDATE |  |
+| 194 | LastSpotRate | PRICE |  |
+| 195 | LastForwardPoints | PRICEOFFSET |  |
+| 196 | AllocLinkID | STRING |  |
+| 197 | AllocLinkType | INT | `0` FXNetting, `1` FXSwap |
+| 198 | SecondaryOrderID | STRING |  |
+| 199 | NoIOIQualifiers | NUMINGROUP |  |
+| 200 | MaturityMonthYear | MONTHYEAR |  |
+| 201 | PutOrCall | INT | `0` Put, `1` Call |
+| 202 | StrikePrice | PRICE |  |
+| 203 | CoveredOrUncovered | INT | `0` Covered, `1` Uncovered |
+| 206 | OptAttribute | CHAR |  |
+| 207 | SecurityExchange | EXCHANGE |  |
+| 208 | NotifyBrokerOfCredit | BOOLEAN | `N` DetailsShouldNotBeCommunicated, `Y` DetailsShouldBeCommunicated |
+| 209 | AllocHandlInst | INT | `1` Match, `2` Forward, `3` ForwardAndMatch |
+| 210 | MaxShow | QTY |  |
+| 211 | PegOffsetValue | FLOAT |  |
+| 212 | XmlDataLen | LENGTH |  |
+| 213 | XmlData | DATA |  |
+| 214 | SettlInstRefID | STRING |  |
+| 215 | NoRoutingIDs | NUMINGROUP |  |
+| 216 | RoutingType | INT | `1` TargetFirm, `2` TargetList, `3` BlockFirm, `4` BlockList |
+| 217 | RoutingID | STRING |  |
+| 218 | Spread | PRICEOFFSET |  |
+| 220 | BenchmarkCurveCurrency | CURRENCY |  |
+| 221 | BenchmarkCurveName | STRING | `EONIA` EONIA, `EUREPO` EUREPO, `Euribor` Euribor, `FutureSWAP` FutureSWAP, `LIBID` LIBID, `LIBOR` LIBOR, `MuniAAA` MuniAAA, `OTHER` OTHER, `Pfandbriefe` Pfandbriefe, `SONIA` SONIA, `SWAP` SWAP, `Treasury` Treasury |
+| 222 | BenchmarkCurvePoint | STRING |  |
+| 223 | CouponRate | PERCENTAGE |  |
+| 224 | CouponPaymentDate | LOCALMKTDATE |  |
+| 225 | IssueDate | LOCALMKTDATE |  |
+| 226 | RepurchaseTerm | INT |  |
+| 227 | RepurchaseRate | PERCENTAGE |  |
+| 228 | Factor | FLOAT |  |
+| 229 | TradeOriginationDate | LOCALMKTDATE |  |
+| 230 | ExDate | LOCALMKTDATE |  |
+| 231 | ContractMultiplier | FLOAT |  |
+| 232 | NoStipulations | NUMINGROUP |  |
+| 233 | StipulationType | STRING | `AMT` AlternativeMinimumTax, `AUTOREINV` AutoReinvestment, `BANKQUAL` BankQualified, `BGNCON` BargainConditions, `COUPON` CouponRange, `CURRENCY` ISOCurrencyCode, `CUSTOMDATE` CustomStart, `GEOG` Geographics, `HAIRCUT` ValuationDiscount, `INSURED` Insured, `ISSUE` IssueDate, `ISSUER` Issuer, `ISSUESIZE` IssueSizeRange, `LOOKBACK` LookbackDays, `LOT` ExplicitLotIdentifier, `LOTVAR` LotVariance, `MAT` MaturityYearAndMonth, `MATURITY` MaturityRange, `MAXSUBS` MaximumSubstitutions, `MINDNOM` MinimumDenomination, `MININCR` MinimumIncrement, `MINQTY` MinimumQuantity, `PAYFREQ` PaymentFrequency, `PIECES` NumberOfPieces, `PMAX` PoolsMaximum, `PPL` PoolsPerLot, `PPM` PoolsPerMillion, `PPT` PoolsPerTrade, `PRICE` PriceRange, `PRICEFREQ` PricingFrequency, `PROD` ProductionYear, `PROTECT` CallProtection, `PURPOSE` Purpose, `PXSOURCE` BenchmarkPriceSource, `RATING` RatingSourceAndRange, `REDEMPTION` TypeOfRedemption, `RESTRICTED` Restricted, `SECTOR` MarketSector, `SECTYPE` SecurityTypeIncludedOrExcluded, `STRUCT` Structure, `SUBSFREQ` SubstitutionsFrequency, `SUBSLEFT` SubstitutionsLeft, `TEXT` FreeformText, `TRDVAR` TradeVariance, `WAC` WeightedAverageCoupon, `WAL` WeightedAverageLifeCoupon, `WALA` WeightedAverageLoanAge, `WAM` WeightedAverageMaturity, `WHOLE` WholePool, `YIELD` YieldRange |
+| 234 | StipulationValue | STRING |  |
+| 235 | YieldType | STRING | `AFTERTAX` AfterTaxYield, `ANNUAL` AnnualYield, `ATISSUE` YieldAtIssue, `AVGMATURITY` YieldToAverageMaturity, `BOOK` BookYield, `CALL` YieldToNextCall, `CHANGE` YieldChangeSinceClose, `CLOSE` ClosingYield, `COMPOUND` CompoundYield, `CURRENT` CurrentYield, `GOVTEQUIV` GvntEquivalentYield, `GROSS` TrueGrossYield, `INFLATION` YieldWithInflationAssumption, `INVERSEFLOATER` InverseFloaterBondYield, `LASTCLOSE` MostRecentClosingYield, `LASTMONTH` ClosingYieldMostRecentMonth, `LASTQUARTER` ClosingYieldMostRecentQuarter, `LASTYEAR` ClosingYieldMostRecentYear, `LONGAVGLIFE` YieldToLongestAverageLife, `MARK` MarkToMarketYield, `MATURITY` YieldToMaturity, `NEXTREFUND` YieldToNextRefund, `OPENAVG` OpenAverageYield, `PREVCLOSE` PreviousCloseYield, `PROCEEDS` ProceedsYield, `PUT` YieldToNextPut, `SEMIANNUAL` SemiAnnualYield, `SHORTAVGLIFE` YieldToShortestAverageLife, `SIMPLE` SimpleYield, `TAXEQUIV` TaxEquivalentYield, `TENDER` YieldToTenderDate, `TRUE` TrueYield, `VALUE1/32` YieldValueOf132, `WORST` YieldToWorst |
+| 236 | Yield | PERCENTAGE |  |
+| 237 | TotalTakedown | AMT |  |
+| 238 | Concession | AMT |  |
+| 239 | RepoCollateralSecurityType | STRING |  |
+| 240 | RedemptionDate | LOCALMKTDATE |  |
+| 241 | UnderlyingCouponPaymentDate | LOCALMKTDATE |  |
+| 242 | UnderlyingIssueDate | LOCALMKTDATE |  |
+| 243 | UnderlyingRepoCollateralSecurityType | STRING |  |
+| 244 | UnderlyingRepurchaseTerm | INT |  |
+| 245 | UnderlyingRepurchaseRate | PERCENTAGE |  |
+| 246 | UnderlyingFactor | FLOAT |  |
+| 247 | UnderlyingRedemptionDate | LOCALMKTDATE |  |
+| 248 | LegCouponPaymentDate | LOCALMKTDATE |  |
+| 249 | LegIssueDate | LOCALMKTDATE |  |
+| 250 | LegRepoCollateralSecurityType | STRING |  |
+| 251 | LegRepurchaseTerm | INT |  |
+| 252 | LegRepurchaseRate | PERCENTAGE |  |
+| 253 | LegFactor | FLOAT |  |
+| 254 | LegRedemptionDate | LOCALMKTDATE |  |
+| 255 | CreditRating | STRING |  |
+| 256 | UnderlyingCreditRating | STRING |  |
+| 257 | LegCreditRating | STRING |  |
+| 258 | TradedFlatSwitch | BOOLEAN | `N` NotTradedFlat, `Y` TradedFlat |
+| 259 | BasisFeatureDate | LOCALMKTDATE |  |
+| 260 | BasisFeaturePrice | PRICE |  |
+| 262 | MDReqID | STRING |  |
+| 263 | SubscriptionRequestType | CHAR | `0` Snapshot, `1` SnapshotAndUpdates, `2` DisablePreviousSnapshot |
+| 264 | MarketDepth | INT |  |
+| 265 | MDUpdateType | INT | `0` FullRefresh, `1` IncrementalRefresh |
+| 266 | AggregatedBook | BOOLEAN | `N` BookEntriesShouldNotBeAggregated, `Y` BookEntriesToBeAggregated |
+| 267 | NoMDEntryTypes | NUMINGROUP |  |
+| 268 | NoMDEntries | NUMINGROUP |  |
+| 269 | MDEntryType | CHAR | `0` Bid, `1` Offer, `2` Trade, `3` IndexValue, `4` OpeningPrice, `5` ClosingPrice, `6` SettlementPrice, `7` TradingSessionHighPrice, `8` TradingSessionLowPrice, `9` TradingSessionVWAPPrice, `A` Imbalance, `B` TradeVolume, `C` OpenInterest |
+| 270 | MDEntryPx | PRICE |  |
+| 271 | MDEntrySize | QTY |  |
+| 272 | MDEntryDate | UTCDATEONLY |  |
+| 273 | MDEntryTime | UTCTIMEONLY |  |
+| 274 | TickDirection | CHAR | `0` PlusTick, `1` ZeroPlusTick, `2` MinusTick, `3` ZeroMinusTick |
+| 275 | MDMkt | EXCHANGE |  |
+| 276 | QuoteCondition | MULTIPLESTRINGVALUE | `A` Open, `B` Closed, `C` ExchangeBest, `D` ConsolidatedBest, `E` Locked, `F` Crossed, `G` Depth, `H` FastTrading, `I` NonFirm |
+| 277 | TradeCondition | MULTIPLESTRINGVALUE | `A` Cash, `B` AveragePriceTrade, `C` CashTrade, `D` NextDay, `E` Opening, `F` IntradayTradeDetail, `G` Rule127Trade, `H` Rule155Trade, `I` SoldLast, `J` NextDayTrade, `K` Opened, `L` Seller, `M` Sold, `N` StoppedStock, `P` ImbalanceMoreBuyers, `Q` ImbalanceMoreSellers, `R` OpeningPrice |
+| 278 | MDEntryID | STRING |  |
+| 279 | MDUpdateAction | CHAR | `0` New, `1` Change, `2` Delete |
+| 280 | MDEntryRefID | STRING |  |
+| 281 | MDReqRejReason | CHAR | `0` UnknownSymbol, `1` DuplicateMDReqID, `2` InsufficientBandwidth, `3` InsufficientPermissions, `4` UnsupportedSubscriptionRequestType, `5` UnsupportedMarketDepth, `6` UnsupportedMDUpdateType, `7` UnsupportedAggregatedBook, `8` UnsupportedMDEntryType, `9` UnsupportedTradingSessionID, `A` UnsupportedScope, `B` UnsupportedOpenCloseSettleFlag, `C` UnsupportedMDImplicitDelete |
+| 282 | MDEntryOriginator | STRING |  |
+| 283 | LocationID | STRING |  |
+| 284 | DeskID | STRING |  |
+| 285 | DeleteReason | CHAR | `0` Cancellation, `1` Error |
+| 286 | OpenCloseSettlFlag | MULTIPLESTRINGVALUE | `0` DailyOpen, `1` SessionOpen, `2` DeliverySettlementEntry, `3` ExpectedEntry, `4` EntryFromPreviousBusinessDay, `5` TheoreticalPriceValue |
+| 287 | SellerDays | INT |  |
+| 288 | MDEntryBuyer | STRING |  |
+| 289 | MDEntrySeller | STRING |  |
+| 290 | MDEntryPositionNo | INT |  |
+| 291 | FinancialStatus | MULTIPLESTRINGVALUE | `1` Bankrupt, `2` PendingDelisting |
+| 292 | CorporateAction | MULTIPLESTRINGVALUE | `A` ExDividend, `B` ExDistribution, `C` ExRights, `D` New, `E` ExInterest |
+| 293 | DefBidSize | QTY |  |
+| 294 | DefOfferSize | QTY |  |
+| 295 | NoQuoteEntries | NUMINGROUP |  |
+| 296 | NoQuoteSets | NUMINGROUP |  |
+| 297 | QuoteStatus | INT | `0` Accepted, `1` CancelForSymbol, `10` Pending, `11` Pass, `12` LockedMarketWarning, `13` CrossMarketWarning, `14` CanceledDueToLockMarket, `15` CanceledDueToCrossMarket, `2` CanceledForSecurityType, `3` CanceledForUnderlying, `4` CanceledAll, `5` Rejected, `6` RemovedFromMarket, `7` Expired, `8` Query, `9` QuoteNotFound |
+| 298 | QuoteCancelType | INT | `1` CancelForOneOrMoreSecurities, `2` CancelForSecurityType, `3` CancelForUnderlyingSecurity, `4` CancelAllQuotes |
+| 299 | QuoteEntryID | STRING |  |
+| 300 | QuoteRejectReason | INT | `1` UnknownSymbol, `2` Exchange, `3` QuoteRequestExceedsLimit, `4` TooLateToEnter, `5` UnknownQuote, `6` DuplicateQuote, `7` InvalidBid, `8` InvalidPrice, `9` NotAuthorizedToQuoteSecurity, `99` Other |
+| 301 | QuoteResponseLevel | INT | `0` NoAcknowledgement, `1` AcknowledgeOnlyNegativeOrErroneousQuotes, `2` AcknowledgeEachQuoteMessage |
+| 302 | QuoteSetID | STRING |  |
+| 303 | QuoteRequestType | INT | `1` Manual, `2` Automatic |
+| 304 | TotNoQuoteEntries | INT |  |
+| 305 | UnderlyingSecurityIDSource | STRING | `1` CUSIP, `2` SEDOL, `3` QUIK, `4` ISINNumber, `5` RICCode, `6` ISOCurrencyCode, `7` ISOCountryCode, `8` ExchangeSymbol, `9` ConsolidatedTapeAssociation, `A` BloombergSymbol, `B` Wertpapier, `C` Dutch, `D` Valoren, `E` Sicovam, `F` Belgian, `G` Common, `H` ClearingHouse, `I` ISDAFpMLSpecification, `J` OptionPriceReportingAuthority |
+| 306 | UnderlyingIssuer | STRING |  |
+| 307 | UnderlyingSecurityDesc | STRING |  |
+| 308 | UnderlyingSecurityExchange | EXCHANGE |  |
+| 309 | UnderlyingSecurityID | STRING |  |
+| 310 | UnderlyingSecurityType | STRING |  |
+| 311 | UnderlyingSymbol | STRING |  |
+| 312 | UnderlyingSymbolSfx | STRING |  |
+| 313 | UnderlyingMaturityMonthYear | MONTHYEAR |  |
+| 315 | UnderlyingPutOrCall | INT |  |
+| 316 | UnderlyingStrikePrice | PRICE |  |
+| 317 | UnderlyingOptAttribute | CHAR |  |
+| 318 | UnderlyingCurrency | CURRENCY |  |
+| 320 | SecurityReqID | STRING |  |
+| 321 | SecurityRequestType | INT | `0` RequestSecurityIdentityAndSpecifications, `1` RequestSecurityIdentityForSpecifications, `2` RequestListSecurityTypes, `3` RequestListSecurities |
+| 322 | SecurityResponseID | STRING |  |
+| 323 | SecurityResponseType | INT | `1` AcceptAsIs, `2` AcceptWithRevisions, `5` RejectSecurityProposal, `6` CannotMatchSelectionCriteria |
+| 324 | SecurityStatusReqID | STRING |  |
+| 325 | UnsolicitedIndicator | BOOLEAN | `N` MessageIsBeingSentAsAResultOfAPriorRequest, `Y` MessageIsBeingSentUnsolicited |
+| 326 | SecurityTradingStatus | INT | `1` OpeningDelay, `10` MarketOnCloseImbalanceSell, `12` NoMarketImbalance, `13` NoMarketOnCloseImbalance, `14` ITSPreOpening, `15` NewPriceIndication, `16` TradeDisseminationTime, `17` ReadyToTrade, `18` NotAvailableForTrading, `19` NotTradedOnThisMarket, `2` TradingHalt, `20` UnknownOrInvalid, `21` PreOpen, `22` OpeningRotation, `23` FastMarket, `3` Resume, `4` NoOpen, `5` PriceIndication, `6` TradingRangeIndication, `7` MarketImbalanceBuy, `8` MarketImbalanceSell, `9` MarketOnCloseImbalanceBuy |
+| 327 | HaltReason | CHAR | `D` NewsDissemination, `E` OrderInflux, `I` OrderImbalance, `M` AdditionalInformation, `P` NewsPending, `X` EquipmentChangeover |
+| 328 | InViewOfCommon | BOOLEAN | `N` HaltWasNotRelatedToAHaltOfTheCommonStock, `Y` HaltWasDueToCommonStockBeingHalted |
+| 329 | DueToRelated | BOOLEAN | `N` NotRelatedToSecurityHalt, `Y` RelatedToSecurityHalt |
+| 330 | BuyVolume | QTY |  |
+| 331 | SellVolume | QTY |  |
+| 332 | HighPx | PRICE |  |
+| 333 | LowPx | PRICE |  |
+| 334 | Adjustment | INT | `1` Cancel, `2` Error, `3` Correction |
+| 335 | TradSesReqID | STRING |  |
+| 336 | TradingSessionID | STRING |  |
+| 337 | ContraTrader | STRING |  |
+| 338 | TradSesMethod | INT | `1` Electronic, `2` OpenOutcry, `3` TwoParty |
+| 339 | TradSesMode | INT | `1` Testing, `2` Simulated, `3` Production |
+| 340 | TradSesStatus | INT | `0` Unknown, `1` Halted, `2` Open, `3` Closed, `4` PreOpen, `5` PreClose, `6` RequestRejected |
+| 341 | TradSesStartTime | UTCTIMESTAMP |  |
+| 342 | TradSesOpenTime | UTCTIMESTAMP |  |
+| 343 | TradSesPreCloseTime | UTCTIMESTAMP |  |
+| 344 | TradSesCloseTime | UTCTIMESTAMP |  |
+| 345 | TradSesEndTime | UTCTIMESTAMP |  |
+| 346 | NumberOfOrders | INT |  |
+| 347 | MessageEncoding | STRING | `EUC-JP` EUCJP, `ISO-2022-JP` ISO2022JP, `Shift_JIS` ShiftJIS, `UTF-8` UTF8 |
+| 348 | EncodedIssuerLen | LENGTH |  |
+| 349 | EncodedIssuer | DATA |  |
+| 350 | EncodedSecurityDescLen | LENGTH |  |
+| 351 | EncodedSecurityDesc | DATA |  |
+| 352 | EncodedListExecInstLen | LENGTH |  |
+| 353 | EncodedListExecInst | DATA |  |
+| 354 | EncodedTextLen | LENGTH |  |
+| 355 | EncodedText | DATA |  |
+| 356 | EncodedSubjectLen | LENGTH |  |
+| 357 | EncodedSubject | DATA |  |
+| 358 | EncodedHeadlineLen | LENGTH |  |
+| 359 | EncodedHeadline | DATA |  |
+| 360 | EncodedAllocTextLen | LENGTH |  |
+| 361 | EncodedAllocText | DATA |  |
+| 362 | EncodedUnderlyingIssuerLen | LENGTH |  |
+| 363 | EncodedUnderlyingIssuer | DATA |  |
+| 364 | EncodedUnderlyingSecurityDescLen | LENGTH |  |
+| 365 | EncodedUnderlyingSecurityDesc | DATA |  |
+| 366 | AllocPrice | PRICE |  |
+| 367 | QuoteSetValidUntilTime | UTCTIMESTAMP |  |
+| 368 | QuoteEntryRejectReason | INT | `1` UnknownSymbol, `2` Exchange, `3` QuoteRequestExceedsLimit, `4` TooLateToEnter, `5` UnknownQuote, `6` DuplicateQuote, `7` InvalidBid, `8` InvalidPrice, `9` NotAuthorizedToQuoteSecurity, `99` Other |
+| 369 | LastMsgSeqNumProcessed | SEQNUM |  |
+| 371 | RefTagID | INT |  |
+| 372 | RefMsgType | STRING | `0` Heartbeat, `1` TestRequest, `2` ResendRequest, `3` Reject, `4` SequenceReset, `5` Logout, `6` IOI, `7` Advertisement, `8` ExecutionReport, `9` OrderCancelReject, `A` Logon, `AA` DerivativeSecurityList, `AB` NewOrderMultileg, `AC` MultilegOrderCancelReplace, `AD` TradeCaptureReportRequest, `AE` TradeCaptureReport, `AF` OrderMassStatusRequest, `AG` QuoteRequestReject, `AH` RFQRequest, `AI` QuoteStatusReport, `AJ` QuoteResponse, `AK` Confirmation, `AL` PositionMaintenanceRequest, `AM` PositionMaintenanceReport, `AN` RequestForPositions, `AO` RequestForPositionsAck, `AP` PositionReport, `AQ` TradeCaptureReportRequestAck, `AR` TradeCaptureReportAck, `AS` AllocationReport, `AT` AllocationReportAck, `AU` ConfirmationAck, `AV` SettlementInstructionRequest, `AW` AssignmentReport, `AX` CollateralRequest, `AY` CollateralAssignment, `AZ` CollateralResponse, `B` News, `BA` CollateralReport, `BB` CollateralInquiry, `BC` NetworkCounterpartySystemStatusRequest, `BD` NetworkCounterpartySystemStatusResponse, `BE` UserRequest, `BF` UserResponse, `BG` CollateralInquiryAck, `BH` ConfirmationRequest, `C` Email, `D` NewOrderSingle, `E` NewOrderList, `F` OrderCancelRequest, `G` OrderCancelReplaceRequest, `H` OrderStatusRequest, `J` AllocationInstruction, `K` ListCancelRequest, `L` ListExecute, `M` ListStatusRequest, `N` ListStatus, `P` AllocationInstructionAck, `Q` DontKnowTrade, `R` QuoteRequest, `S` Quote, `T` SettlementInstructions, `U1` ACCOUNT_REPORT_REQUEST, `U2` ACCOUNT_REPORT_STATUS, `U3` LIQUIDATION_REPORT, `V` MarketDataRequest, `W` MarketDataSnapshotFullRefresh, `X` MarketDataIncrementalRefresh, `Y` MarketDataRequestReject, `Z` QuoteCancel, `a` QuoteStatusRequest, `b` MassQuoteAcknowledgement, `c` SecurityDefinitionRequest, `d` SecurityDefinition, `e` SecurityStatusRequest, `f` SecurityStatus, `g` TradingSessionStatusRequest, `h` TradingSessionStatus, `i` MassQuote, `j` BusinessMessageReject, `k` BidRequest, `l` BidResponse, `m` ListStrikePrice, `n` XMLNonFIX, `o` RegistrationInstructions, `p` RegistrationInstructionsResponse, `q` OrderMassCancelRequest, `r` OrderMassCancelReport, `s` NewOrderCross, `t` CrossOrderCancelReplaceRequest, `u` CrossOrderCancelRequest, `v` SecurityTypeRequest, `w` SecurityTypes, `x` SecurityListRequest, `y` SecurityList, `z` DerivativeSecurityListRequest |
+| 373 | SessionRejectReason | INT | `0` InvalidTagNumber, `1` RequiredTagMissing, `10` SendingTimeAccuracyProblem, `11` InvalidMsgType, `12` XMLValidationError, `13` TagAppearsMoreThanOnce, `14` TagSpecifiedOutOfRequiredOrder, `15` RepeatingGroupFieldsOutOfOrder, `16` IncorrectNumInGroupCountForRepeatingGroup, `17` Non, `2` TagNotDefinedForThisMessageType, `3` UndefinedTag, `4` TagSpecifiedWithoutAValue, `5` ValueIsIncorrect, `6` IncorrectDataFormatForValue, `7` DecryptionProblem, `8` SignatureProblem, `9` CompIDProblem, `99` Other |
+| 374 | BidRequestTransType | CHAR | `C` Cancel, `N` New |
+| 375 | ContraBroker | STRING |  |
+| 376 | ComplianceID | STRING |  |
+| 377 | SolicitedFlag | BOOLEAN | `N` WasNotSolicited, `Y` WasSolicited |
+| 378 | ExecRestatementReason | INT | `0` GTCorporateAction, `1` GTRenewal, `10` WarehouseRecap, `2` VerbalChange, `3` RepricingOfOrder, `4` BrokerOption, `5` PartialDeclineOfOrderQty, `6` CancelOnTradingHalt, `7` CancelOnSystemFailure, `8` Market, `9` Canceled, `99` Other |
+| 379 | BusinessRejectRefID | STRING |  |
+| 380 | BusinessRejectReason | INT | `0` Other, `1` UnknownID, `2` UnknownSecurity, `3` UnsupportedMessageType, `4` ApplicationNotAvailable, `5` ConditionallyRequiredFieldMissing, `6` NotAuthorized, `7` DeliverToFirmNotAvailableAtThisTime |
+| 381 | GrossTradeAmt | AMT |  |
+| 382 | NoContraBrokers | NUMINGROUP |  |
+| 383 | MaxMessageSize | LENGTH |  |
+| 384 | NoMsgTypes | NUMINGROUP |  |
+| 385 | MsgDirection | CHAR | `R` Receive, `S` Send |
+| 386 | NoTradingSessions | NUMINGROUP |  |
+| 387 | TotalVolumeTraded | QTY |  |
+| 388 | DiscretionInst | CHAR | `0` RelatedToDisplayedPrice, `1` RelatedToMarketPrice, `2` RelatedToPrimaryPrice, `3` RelatedToLocalPrimaryPrice, `4` RelatedToMidpointPrice, `5` RelatedToLastTradePrice, `6` RelatedToVWAP |
+| 389 | DiscretionOffsetValue | FLOAT |  |
+| 390 | BidID | STRING |  |
+| 391 | ClientBidID | STRING |  |
+| 392 | ListName | STRING |  |
+| 393 | TotNoRelatedSym | INT |  |
+| 394 | BidType | INT | `1` NonDisclosed, `2` Disclosed, `3` NoBiddingProcess |
+| 395 | NumTickets | INT |  |
+| 396 | SideValue1 | AMT |  |
+| 397 | SideValue2 | AMT |  |
+| 398 | NoBidDescriptors | NUMINGROUP |  |
+| 399 | BidDescriptorType | INT | `1` Sector, `2` Country, `3` Index |
+| 400 | BidDescriptor | STRING |  |
+| 401 | SideValueInd | INT | `1` SideValue1, `2` SideValue2 |
+| 402 | LiquidityPctLow | PERCENTAGE |  |
+| 403 | LiquidityPctHigh | PERCENTAGE |  |
+| 404 | LiquidityValue | AMT |  |
+| 405 | EFPTrackingError | PERCENTAGE |  |
+| 406 | FairValue | AMT |  |
+| 407 | OutsideIndexPct | PERCENTAGE |  |
+| 408 | ValueOfFutures | AMT |  |
+| 409 | LiquidityIndType | INT | `1` FiveDayMovingAverage, `2` TwentyDayMovingAverage, `3` NormalMarketSize, `4` Other |
+| 410 | WtAverageLiquidity | PERCENTAGE |  |
+| 411 | ExchangeForPhysical | BOOLEAN | `N` False, `Y` True |
+| 412 | OutMainCntryUIndex | AMT |  |
+| 413 | CrossPercent | PERCENTAGE |  |
+| 414 | ProgRptReqs | INT | `1` BuySideRequests, `2` SellSideSends, `3` RealTimeExecutionReports |
+| 415 | ProgPeriodInterval | INT |  |
+| 416 | IncTaxInd | INT | `1` Net, `2` Gross |
+| 417 | NumBidders | INT |  |
+| 418 | BidTradeType | CHAR | `A` Agency, `G` VWAPGuarantee, `J` GuaranteedClose, `R` RiskTrade |
+| 419 | BasisPxType | CHAR | `2` ClosingPriceAtMorningSession, `3` ClosingPrice, `4` CurrentPrice, `5` SQ, `6` VWAPThroughADay, `7` VWAPThroughAMorningSession, `8` VWAPThroughAnAfternoonSession, `9` VWAPThroughADayExcept, `A` VWAPThroughAMorningSessionExcept, `B` VWAPThroughAnAfternoonSessionExcept, `C` Strike, `D` Open, `Z` Others |
+| 420 | NoBidComponents | NUMINGROUP |  |
+| 421 | Country | COUNTRY |  |
+| 422 | TotNoStrikes | INT |  |
+| 423 | PriceType | INT | `1` Percentage, `10` FixedCabinetTradePrice, `11` VariableCabinetTradePrice, `2` PerUnit, `3` FixedAmount, `4` Discount, `5` Premium, `6` Spread, `7` TEDPrice, `8` TEDYield, `9` Yield |
+| 424 | DayOrderQty | QTY |  |
+| 425 | DayCumQty | QTY |  |
+| 426 | DayAvgPx | PRICE |  |
+| 427 | GTBookingInst | INT | `0` BookOutAllTradesOnDayOfExecution, `1` AccumulateUntilFilledOrExpired, `2` AccumulateUntilVerballlyNotifiedOtherwise |
+| 428 | NoStrikes | NUMINGROUP |  |
+| 429 | ListStatusType | INT | `1` Ack, `2` Response, `3` Timed, `4` ExecStarted, `5` AllDone, `6` Alert |
+| 430 | NetGrossInd | INT | `1` Net, `2` Gross |
+| 431 | ListOrderStatus | INT | `1` InBiddingProcess, `2` ReceivedForExecution, `3` Executing, `4` Cancelling, `5` Alert, `6` AllDone, `7` Reject |
+| 432 | ExpireDate | LOCALMKTDATE |  |
+| 433 | ListExecInstType | CHAR | `1` Immediate, `2` WaitForInstruction, `3` SellDriven, `4` BuyDrivenCashTopUp, `5` BuyDrivenCashWithdraw |
+| 434 | CxlRejResponseTo | CHAR | `1` OrderCancelRequest, `2` OrderCancel |
+| 435 | UnderlyingCouponRate | PERCENTAGE |  |
+| 436 | UnderlyingContractMultiplier | FLOAT |  |
+| 437 | ContraTradeQty | QTY |  |
+| 438 | ContraTradeTime | UTCTIMESTAMP |  |
+| 441 | LiquidityNumSecurities | INT |  |
+| 442 | MultiLegReportingType | CHAR | `1` SingleSecurity, `2` IndividualLegOfAMultiLegSecurity, `3` MultiLegSecurity |
+| 443 | StrikeTime | UTCTIMESTAMP |  |
+| 444 | ListStatusText | STRING |  |
+| 445 | EncodedListStatusTextLen | LENGTH |  |
+| 446 | EncodedListStatusText | DATA |  |
+| 447 | PartyIDSource | CHAR | `1` KoreanInvestorID, `2` TaiwaneseForeignInvestorID, `3` TaiwaneseTradingAcct, `4` MalaysianCentralDepository, `5` ChineseInvestorID, `6` UKNationalInsuranceOrPensionNumber, `7` USSocialSecurityNumber, `8` USEmployerOrTaxIDNumber, `9` AustralianBusinessNumber, `A` AustralianTaxFileNumber, `B` BIC, `C` GeneralIdentifier, `D` Proprietary, `E` ISOCountryCode, `F` SettlementEntityLocation, `G` MIC, `H` CSDParticipant, `I` ISITCAcronym |
+| 448 | PartyID | STRING |  |
+| 451 | NetChgPrevDay | PRICEOFFSET |  |
+| 452 | PartyRole | INT | `1` ExecutingFirm, `10` SettlementLocation, `11` OrderOriginationTrader, `12` ExecutingTrader, `13` OrderOriginationFirm, `14` GiveupClearingFirm, `15` CorrespondantClearingFirm, `16` ExecutingSystem, `17` ContraFirm, `18` ContraClearingFirm, `19` SponsoringFirm, `2` BrokerOfCredit, `20` UnderlyingContraFirm, `21` ClearingOrganization, `22` Exchange, `24` CustomerAccount, `25` CorrespondentClearingOrganization, `26` CorrespondentBroker, `27` Buyer, `28` Custodian, `29` Intermediary, `3` ClientID, `30` Agent, `31` SubCustodian, `32` Beneficiary, `33` InterestedParty, `34` RegulatoryBody, `35` LiquidityProvider, `36` EnteringTrader, `37` ContraTrader, `38` PositionAccount, `4` ClearingFirm, `5` InvestorID, `6` IntroducingFirm, `7` EnteringFirm, `8` Locate, `9` FundManagerClientID |
+| 453 | NoPartyIDs | NUMINGROUP |  |
+| 454 | NoSecurityAltID | NUMINGROUP |  |
+| 455 | SecurityAltID | STRING |  |
+| 456 | SecurityAltIDSource | STRING | `1` CUSIP, `2` SEDOL, `3` QUIK, `4` ISINNumber, `5` RICCode, `6` ISOCurrencyCode, `7` ISOCountryCode, `8` ExchangeSymbol, `9` ConsolidatedTapeAssociation, `A` BloombergSymbol, `B` Wertpapier, `C` Dutch, `D` Valoren, `E` Sicovam, `F` Belgian, `G` Common, `H` ClearingHouse, `I` ISDAFpMLSpecification, `J` OptionPriceReportingAuthority |
+| 457 | NoUnderlyingSecurityAltID | NUMINGROUP |  |
+| 458 | UnderlyingSecurityAltID | STRING |  |
+| 459 | UnderlyingSecurityAltIDSource | STRING | `1` CUSIP, `2` SEDOL, `3` QUIK, `4` ISINNumber, `5` RICCode, `6` ISOCurrencyCode, `7` ISOCountryCode, `8` ExchangeSymbol, `9` ConsolidatedTapeAssociation, `A` BloombergSymbol, `B` Wertpapier, `C` Dutch, `D` Valoren, `E` Sicovam, `F` Belgian, `G` Common, `H` ClearingHouse, `I` ISDAFpMLSpecification, `J` OptionPriceReportingAuthority |
+| 460 | Product | INT | `1` AGENCY, `10` MORTGAGE, `11` MUNICIPAL, `12` OTHER, `13` FINANCING, `2` COMMODITY, `3` CORPORATE, `4` CURRENCY, `5` EQUITY, `6` GOVERNMENT, `7` INDEX, `8` LOAN, `9` MONEYMARKET |
+| 461 | CFICode | STRING |  |
+| 462 | UnderlyingProduct | INT |  |
+| 463 | UnderlyingCFICode | STRING |  |
+| 464 | TestMessageIndicator | BOOLEAN | `N` False, `Y` True |
+| 466 | BookingRefID | STRING |  |
+| 467 | IndividualAllocID | STRING |  |
+| 468 | RoundingDirection | CHAR | `0` RoundToNearest, `1` RoundDown, `2` RoundUp |
+| 469 | RoundingModulus | FLOAT |  |
+| 470 | CountryOfIssue | COUNTRY |  |
+| 471 | StateOrProvinceOfIssue | STRING |  |
+| 472 | LocaleOfIssue | STRING |  |
+| 473 | NoRegistDtls | NUMINGROUP |  |
+| 474 | MailingDtls | STRING |  |
+| 475 | InvestorCountryOfResidence | COUNTRY |  |
+| 476 | PaymentRef | STRING |  |
+| 477 | DistribPaymentMethod | INT | `1` CREST, `10` BPAY, `11` HighValueClearingSystemHVACS, `12` ReinvestInFund, `2` NSCC, `3` Euroclear, `4` Clearstream, `5` Cheque, `6` TelegraphicTransfer, `7` FedWire, `8` DirectCredit, `9` ACHCredit |
+| 478 | CashDistribCurr | CURRENCY |  |
+| 479 | CommCurrency | CURRENCY |  |
+| 480 | CancellationRights | CHAR | `M` NoWaiverAgreement, `N` NoExecutionOnly, `O` NoInstitutional, `Y` Yes |
+| 481 | MoneyLaunderingStatus | CHAR | `1` ExemptBelowLimit, `2` ExemptMoneyType, `3` ExemptAuthorised, `N` NotChecked, `Y` Passed |
+| 482 | MailingInst | STRING |  |
+| 483 | TransBkdTime | UTCTIMESTAMP |  |
+| 484 | ExecPriceType | CHAR | `B` BidPrice, `C` CreationPrice, `D` CreationPricePlusAdjustmentPercent, `E` CreationPricePlusAdjustmentAmount, `O` OfferPrice, `P` OfferPriceMinusAdjustmentPercent, `Q` OfferPriceMinusAdjustmentAmount, `S` SinglePrice |
+| 485 | ExecPriceAdjustment | FLOAT |  |
+| 486 | DateOfBirth | LOCALMKTDATE |  |
+| 487 | TradeReportTransType | INT | `0` New, `1` Cancel, `2` Replace, `3` Release, `4` Reverse |
+| 488 | CardHolderName | STRING |  |
+| 489 | CardNumber | STRING |  |
+| 490 | CardExpDate | LOCALMKTDATE |  |
+| 491 | CardIssNum | STRING |  |
+| 492 | PaymentMethod | INT | `1` CREST, `10` DirectCredit, `11` CreditCard, `12` ACHDebit, `13` ACHCredit, `14` BPAY, `15` HighValueClearingSystem, `2` NSCC, `3` Euroclear, `4` Clearstream, `5` Cheque, `6` TelegraphicTransfer, `7` FedWire, `8` DebitCard, `9` DirectDebit |
+| 493 | RegistAcctType | STRING |  |
+| 494 | Designation | STRING |  |
+| 495 | TaxAdvantageType | INT | `0` None, `1` MaxiISA, `10` EmployeeCurrentYear, `11` EmployerPriorYear, `12` EmployerCurrentYear, `13` NonFundPrototypeIRA, `14` NonFundQualifiedPlan, `15` DefinedContributionPlan, `16` IRA, `17` IRARollover, `18` KEOGH, `19` ProfitSharingPlan, `2` TESSA, `20` US401K, `21` SelfDirectedIRA, `22` US403b, `23` US457, `24` RothIRAPrototype, `25` RothIRANonPrototype, `26` RothConversionIRAPrototype, `27` RothConversionIRANonPrototype, `28` EducationIRAPrototype, `29` EducationIRANonPrototype, `3` MiniCashISA, `4` MiniStocksAndSharesISA, `5` MiniInsuranceISA, `6` CurrentYearPayment, `7` PriorYearPayment, `8` AssetTransfer, `9` EmployeePriorYear |
+| 496 | RegistRejReasonText | STRING |  |
+| 497 | FundRenewWaiv | CHAR | `N` No, `Y` Yes |
+| 498 | CashDistribAgentName | STRING |  |
+| 499 | CashDistribAgentCode | STRING |  |
+| 500 | CashDistribAgentAcctNumber | STRING |  |
+| 501 | CashDistribPayRef | STRING |  |
+| 502 | CashDistribAgentAcctName | STRING |  |
+| 503 | CardStartDate | LOCALMKTDATE |  |
+| 504 | PaymentDate | LOCALMKTDATE |  |
+| 505 | PaymentRemitterID | STRING |  |
+| 506 | RegistStatus | CHAR | `A` Accepted, `H` Held, `N` Reminder, `R` Rejected |
+| 507 | RegistRejReasonCode | INT | `1` InvalidAccountType, `10` InvalidInvestorIDSource, `11` InvalidDateOfBirth, `12` InvalidCountry, `13` InvalidDistribInstns, `14` InvalidPercentage, `15` InvalidPaymentMethod, `16` InvalidAccountName, `17` InvalidAgentCode, `18` InvalidAccountNum, `2` InvalidTaxExemptType, `3` InvalidOwnershipType, `4` NoRegDetails, `5` InvalidRegSeqNo, `6` InvalidRegDetails, `7` InvalidMailingDetails, `8` InvalidMailingInstructions, `9` InvalidInvestorID, `99` Other |
+| 508 | RegistRefID | STRING |  |
+| 509 | RegistDtls | STRING |  |
+| 510 | NoDistribInsts | NUMINGROUP |  |
+| 511 | RegistEmail | STRING |  |
+| 512 | DistribPercentage | PERCENTAGE |  |
+| 513 | RegistID | STRING |  |
+| 514 | RegistTransType | CHAR | `0` New, `1` Replace, `2` Cancel |
+| 515 | ExecValuationPoint | UTCTIMESTAMP |  |
+| 516 | OrderPercent | PERCENTAGE |  |
+| 517 | OwnershipType | CHAR | `2` JointTrustees, `J` JointInvestors, `T` TenantsInCommon |
+| 518 | NoContAmts | NUMINGROUP |  |
+| 519 | ContAmtType | INT | `1` CommissionAmount, `10` ExitChargePercent, `11` FundBasedRenewalCommissionPercent, `12` ProjectedFundValue, `13` FundBasedRenewalCommissionOnOrder, `14` FundBasedRenewalCommissionOnFund, `15` NetSettlementAmount, `2` CommissionPercent, `3` InitialChargeAmount, `4` InitialChargePercent, `5` DiscountAmount, `6` DiscountPercent, `7` DilutionLevyAmount, `8` DilutionLevyPercent, `9` ExitChargeAmount |
+| 520 | ContAmtValue | FLOAT |  |
+| 521 | ContAmtCurr | CURRENCY |  |
+| 522 | OwnerType | INT | `1` IndividualInvestor, `10` NetworkingSubAccount, `11` NonProfitOrganization, `12` CorporateBody, `13` Nominee, `2` PublicCompany, `3` PrivateCompany, `4` IndividualTrustee, `5` CompanyTrustee, `6` PensionPlan, `7` CustodianUnderGiftsToMinorsAct, `8` Trusts, `9` Fiduciaries |
+| 523 | PartySubID | STRING |  |
+| 524 | NestedPartyID | STRING |  |
+| 525 | NestedPartyIDSource | CHAR | `1` KoreanInvestorID, `2` TaiwaneseForeignInvestorID, `3` TaiwaneseTradingAcct, `4` MalaysianCentralDepository, `5` ChineseInvestorID, `6` UKNationalInsuranceOrPensionNumber, `7` USSocialSecurityNumber, `8` USEmployerOrTaxIDNumber, `9` AustralianBusinessNumber, `A` AustralianTaxFileNumber, `B` BIC, `C` GeneralIdentifier, `D` Proprietary, `E` ISOCountryCode, `F` SettlementEntityLocation, `G` MIC, `H` CSDParticipant, `I` ISITCAcronym |
+| 526 | SecondaryClOrdID | STRING |  |
+| 527 | SecondaryExecID | STRING |  |
+| 528 | OrderCapacity | CHAR | `A` Agency, `G` Proprietary, `I` Individual, `P` Principal, `R` RisklessPrincipal, `W` AgentForOtherMember |
+| 529 | OrderRestrictions | MULTIPLESTRINGVALUE | `1` ProgramTrade, `2` IndexArbitrage, `3` NonIndexArbitrage, `4` CompetingMarketMaker, `5` ActingAsMarketMakerOrSpecialistInSecurity, `6` ActingAsMarketMakerOrSpecialistInUnderlying, `7` ForeignEntity, `8` ExternalMarketParticipant, `9` ExternalInterConnectedMarketLinkage, `A` RisklessArbitrage |
+| 530 | MassCancelRequestType | CHAR | `1` CancelOrdersForASecurity, `2` CancelOrdersForAnUnderlyingSecurity, `3` CancelOrdersForAProduct, `4` CancelOrdersForACFICode, `5` CancelOrdersForASecurityType, `6` CancelOrdersForATradingSession, `7` CancelAllOrders |
+| 531 | MassCancelResponse | CHAR | `0` CancelRequestRejected, `1` CancelOrdersForASecurity, `2` CancelOrdersForAnUnderlyingSecurity, `3` CancelOrdersForAProduct, `4` CancelOrdersForACFICode, `5` CancelOrdersForASecurityType, `6` CancelOrdersForATradingSession, `7` CancelAllOrders |
+| 532 | MassCancelRejectReason | INT | `0` MassCancelNotSupported, `1` InvalidOrUnknownSecurity, `2` InvalidOrUnkownUnderlyingSecurity, `3` InvalidOrUnknownProduct, `4` InvalidOrUnknownCFICode, `5` InvalidOrUnknownSecurityType, `6` InvalidOrUnknownTradingSession, `99` Other |
+| 533 | TotalAffectedOrders | INT |  |
+| 534 | NoAffectedOrders | NUMINGROUP |  |
+| 535 | AffectedOrderID | STRING |  |
+| 536 | AffectedSecondaryOrderID | STRING |  |
+| 537 | QuoteType | INT | `0` Indicative, `1` Tradeable, `2` RestrictedTradeable, `3` Counter |
+| 538 | NestedPartyRole | INT | `1` ExecutingFirm, `10` SettlementLocation, `11` OrderOriginationTrader, `12` ExecutingTrader, `13` OrderOriginationFirm, `14` GiveupClearingFirm, `15` CorrespondantClearingFirm, `16` ExecutingSystem, `17` ContraFirm, `18` ContraClearingFirm, `19` SponsoringFirm, `2` BrokerOfCredit, `20` UnderlyingContraFirm, `21` ClearingOrganization, `22` Exchange, `24` CustomerAccount, `25` CorrespondentClearingOrganization, `26` CorrespondentBroker, `27` Buyer, `28` Custodian, `29` Intermediary, `3` ClientID, `30` Agent, `31` SubCustodian, `32` Beneficiary, `33` InterestedParty, `34` RegulatoryBody, `35` LiquidityProvider, `36` EnteringTrader, `37` ContraTrader, `38` PositionAccount, `4` ClearingFirm, `5` InvestorID, `6` IntroducingFirm, `7` EnteringFirm, `8` Locate, `9` FundManagerClientID |
+| 539 | NoNestedPartyIDs | NUMINGROUP |  |
+| 540 | TotalAccruedInterestAmt | AMT |  |
+| 541 | MaturityDate | LOCALMKTDATE |  |
+| 542 | UnderlyingMaturityDate | LOCALMKTDATE |  |
+| 543 | InstrRegistry | STRING |  |
+| 544 | CashMargin | CHAR | `1` Cash, `2` MarginOpen, `3` MarginClose |
+| 545 | NestedPartySubID | STRING |  |
+| 546 | Scope | MULTIPLESTRINGVALUE | `1` LocalMarket, `2` National, `3` Global |
+| 547 | MDImplicitDelete | BOOLEAN | `N` No, `Y` Yes |
+| 548 | CrossID | STRING |  |
+| 549 | CrossType | INT | `1` CrossAON, `2` CrossIOC, `3` CrossOneSide, `4` CrossSamePrice |
+| 550 | CrossPrioritization | INT | `0` None, `1` BuySideIsPrioritized, `2` SellSideIsPrioritized |
+| 551 | OrigCrossID | STRING |  |
+| 552 | NoSides | NUMINGROUP | `1` OneSide, `2` BothSides |
+| 553 | Username | STRING |  |
+| 554 | Password | STRING |  |
+| 555 | NoLegs | NUMINGROUP |  |
+| 556 | LegCurrency | CURRENCY |  |
+| 557 | TotNoSecurityTypes | INT |  |
+| 558 | NoSecurityTypes | NUMINGROUP |  |
+| 559 | SecurityListRequestType | INT | `0` Symbol, `1` SecurityTypeAnd, `2` Product, `3` TradingSessionID, `4` AllSecurities |
+| 560 | SecurityRequestResult | INT | `0` ValidRequest, `1` InvalidOrUnsupportedRequest, `2` NoInstrumentsFound, `3` NotAuthorizedToRetrieveInstrumentData, `4` InstrumentDataTemporarilyUnavailable, `5` RequestForInstrumentDataNotSupported |
+| 561 | RoundLot | QTY |  |
+| 562 | MinTradeVol | QTY |  |
+| 563 | MultiLegRptTypeReq | INT | `0` ReportByMulitlegSecurityOnly, `1` ReportByMultilegSecurityAndInstrumentLegs, `2` ReportByInstrumentLegsOnly |
+| 564 | LegPositionEffect | CHAR | `C` Close, `F` FIFO, `O` Open, `R` Rolled |
+| 565 | LegCoveredOrUncovered | INT |  |
+| 566 | LegPrice | PRICE |  |
+| 567 | TradSesStatusRejReason | INT | `1` UnknownOrInvalidTradingSessionID, `99` Other |
+| 568 | TradeRequestID | STRING |  |
+| 569 | TradeRequestType | INT | `0` AllTrades, `1` MatchedTradesMatchingCriteria, `2` UnmatchedTradesThatMatchCriteria, `3` UnreportedTradesThatMatchCriteria, `4` AdvisoriesThatMatchCriteria |
+| 570 | PreviouslyReported | BOOLEAN | `N` NotReportedToCounterparty, `Y` PerviouslyReportedToCounterparty |
+| 571 | TradeReportID | STRING |  |
+| 572 | TradeReportRefID | STRING |  |
+| 573 | MatchStatus | CHAR | `0` Compared, `1` Uncompared, `2` AdvisoryOrAlert |
+| 574 | MatchType | STRING | `A1` ExactMatchPlus4BadgesExecTime, `A2` ExactMatchPlus4Badges, `A3` ExactMatchPlus2BadgesExecTime, `A4` ExactMatchPlus2Badges, `A5` ExactMatchPlusExecTime, `AQ` StampedAdvisoriesOrSpecialistAccepts, `M1` ExactMatchMinusBadgesTimes, `M2` SummarizedMatchMinusBadgesTimes, `M3` ACTAcceptedTrade, `M4` ACTDefaultTrade, `M5` ACTDefaultAfterM2, `M6` ACTM6Match, `MT` OCSLockedIn, `S1` A1ExactMatchSummarizedQuantity, `S2` A2ExactMatchSummarizedQuantity, `S3` A3ExactMatchSummarizedQuantity, `S4` A4ExactMatchSummarizedQuantity, `S5` A5ExactMatchSummarizedQuantity |
+| 575 | OddLot | BOOLEAN | `N` TreatAsRoundLot, `Y` TreatAsOddLot |
+| 576 | NoClearingInstructions | NUMINGROUP |  |
+| 577 | ClearingInstruction | INT | `0` ProcessNormally, `1` ExcludeFromAllNetting, `10` AutomaticGiveUpMode, `11` QualifiedServiceRepresentativeQSR, `12` CustomerTrade, `13` SelfClearing, `2` BilateralNettingOnly, `3` ExClearing, `4` SpecialTrade, `5` MultilateralNetting, `6` ClearAgainstCentralCounterparty, `7` ExcludeFromCentralCounterparty, `8` ManualMode, `9` AutomaticPostingMode |
+| 578 | TradeInputSource | STRING |  |
+| 579 | TradeInputDevice | STRING |  |
+| 580 | NoDates | NUMINGROUP |  |
+| 581 | AccountType | INT | `1` CarriedCustomerSide, `2` CarriedNonCustomerSide, `3` HouseTrader, `4` FloorTrader, `6` CarriedNonCustomerSideCrossMargined, `7` HouseTraderCrossMargined, `8` JointBackOfficeAccount |
+| 582 | CustOrderCapacity | INT | `1` MemberTradingForTheirOwnAccount, `2` ClearingFirmTradingForItsProprietaryAccount, `3` MemberTradingForAnotherMember, `4` AllOther |
+| 583 | ClOrdLinkID | STRING |  |
+| 584 | MassStatusReqID | STRING |  |
+| 585 | MassStatusReqType | INT | `1` StatusForOrdersForASecurity, `2` StatusForOrdersForAnUnderlyingSecurity, `3` StatusForOrdersForAProduct, `4` StatusForOrdersForACFICode, `5` StatusForOrdersForASecurityType, `6` StatusForOrdersForATradingSession, `7` StatusForAllOrders, `8` StatusForOrdersForAPartyID |
+| 586 | OrigOrdModTime | UTCTIMESTAMP |  |
+| 587 | LegSettlType | CHAR | `0` Regular, `1` Cash, `2` NextDay, `3` TPlus2, `4` TPlus3, `5` TPlus4, `6` Future, `7` WhenAndIfIssued, `8` SellersOption, `9` TPlus5 |
+| 588 | LegSettlDate | LOCALMKTDATE |  |
+| 589 | DayBookingInst | CHAR | `0` Auto, `1` SpeakWithOrderInitiatorBeforeBooking, `2` Accumulate |
+| 590 | BookingUnit | CHAR | `0` EachPartialExecutionIsABookableUnit, `1` AggregatePartialExecutionsOnThisOrder, `2` AggregateExecutionsForThisSymbol |
+| 591 | PreallocMethod | CHAR | `0` ProRata, `1` DoNotProRata |
+| 592 | UnderlyingCountryOfIssue | COUNTRY |  |
+| 593 | UnderlyingStateOrProvinceOfIssue | STRING |  |
+| 594 | UnderlyingLocaleOfIssue | STRING |  |
+| 595 | UnderlyingInstrRegistry | STRING |  |
+| 596 | LegCountryOfIssue | COUNTRY |  |
+| 597 | LegStateOrProvinceOfIssue | STRING |  |
+| 598 | LegLocaleOfIssue | STRING |  |
+| 599 | LegInstrRegistry | STRING |  |
+| 600 | LegSymbol | STRING |  |
+| 601 | LegSymbolSfx | STRING |  |
+| 602 | LegSecurityID | STRING |  |
+| 603 | LegSecurityIDSource | STRING | `1` CUSIP, `2` SEDOL, `3` QUIK, `4` ISINNumber, `5` RICCode, `6` ISOCurrencyCode, `7` ISOCountryCode, `8` ExchangeSymbol, `9` ConsolidatedTapeAssociation, `A` BloombergSymbol, `B` Wertpapier, `C` Dutch, `D` Valoren, `E` Sicovam, `F` Belgian, `G` Common, `H` ClearingHouse, `I` ISDAFpMLSpecification, `J` OptionPriceReportingAuthority |
+| 604 | NoLegSecurityAltID | NUMINGROUP |  |
+| 605 | LegSecurityAltID | STRING |  |
+| 606 | LegSecurityAltIDSource | STRING | `1` CUSIP, `2` SEDOL, `3` QUIK, `4` ISINNumber, `5` RICCode, `6` ISOCurrencyCode, `7` ISOCountryCode, `8` ExchangeSymbol, `9` ConsolidatedTapeAssociation, `A` BloombergSymbol, `B` Wertpapier, `C` Dutch, `D` Valoren, `E` Sicovam, `F` Belgian, `G` Common, `H` ClearingHouse, `I` ISDAFpMLSpecification, `J` OptionPriceReportingAuthority |
+| 607 | LegProduct | INT |  |
+| 608 | LegCFICode | STRING |  |
+| 609 | LegSecurityType | STRING |  |
+| 610 | LegMaturityMonthYear | MONTHYEAR |  |
+| 611 | LegMaturityDate | LOCALMKTDATE |  |
+| 612 | LegStrikePrice | PRICE |  |
+| 613 | LegOptAttribute | CHAR |  |
+| 614 | LegContractMultiplier | FLOAT |  |
+| 615 | LegCouponRate | PERCENTAGE |  |
+| 616 | LegSecurityExchange | EXCHANGE |  |
+| 617 | LegIssuer | STRING |  |
+| 618 | EncodedLegIssuerLen | LENGTH |  |
+| 619 | EncodedLegIssuer | DATA |  |
+| 620 | LegSecurityDesc | STRING |  |
+| 621 | EncodedLegSecurityDescLen | LENGTH |  |
+| 622 | EncodedLegSecurityDesc | DATA |  |
+| 623 | LegRatioQty | FLOAT |  |
+| 624 | LegSide | CHAR |  |
+| 625 | TradingSessionSubID | STRING |  |
+| 626 | AllocType | INT | `1` Calculated, `2` Preliminary, `5` ReadyToBook, `7` WarehouseInstruction, `8` RequestToIntermediary |
+| 627 | NoHops | NUMINGROUP |  |
+| 628 | HopCompID | STRING |  |
+| 629 | HopSendingTime | UTCTIMESTAMP |  |
+| 630 | HopRefID | SEQNUM |  |
+| 631 | MidPx | PRICE |  |
+| 632 | BidYield | PERCENTAGE |  |
+| 633 | MidYield | PERCENTAGE |  |
+| 634 | OfferYield | PERCENTAGE |  |
+| 635 | ClearingFeeIndicator | STRING | `1` FirstYearDelegate, `2` SecondYearDelegate, `3` ThirdYearDelegate, `4` FourthYearDelegate, `5` FifthYearDelegate, `9` SixthYearDelegate, `B` CBOEMember, `C` NonMemberAndCustomer, `E` EquityMemberAndClearingMember, `F` FullAndAssociateMember, `H` Firms106HAnd106J, `I` GIM, `L` Lessee106FEmployees, `M` AllOtherOwnershipTypes |
+| 636 | WorkingIndicator | BOOLEAN | `N` NotWorking, `Y` Working |
+| 637 | LegLastPx | PRICE |  |
+| 638 | PriorityIndicator | INT | `0` PriorityUnchanged, `1` LostPriorityAsResultOfOrderChange |
+| 639 | PriceImprovement | PRICEOFFSET |  |
+| 640 | Price2 | PRICE |  |
+| 641 | LastForwardPoints2 | PRICEOFFSET |  |
+| 642 | BidForwardPoints2 | PRICEOFFSET |  |
+| 643 | OfferForwardPoints2 | PRICEOFFSET |  |
+| 644 | RFQReqID | STRING |  |
+| 645 | MktBidPx | PRICE |  |
+| 646 | MktOfferPx | PRICE |  |
+| 647 | MinBidSize | QTY |  |
+| 648 | MinOfferSize | QTY |  |
+| 649 | QuoteStatusReqID | STRING |  |
+| 650 | LegalConfirm | BOOLEAN | `N` DoesNotConsituteALegalConfirm, `Y` LegalConfirm |
+| 651 | UnderlyingLastPx | PRICE |  |
+| 652 | UnderlyingLastQty | QTY |  |
+| 654 | LegRefID | STRING |  |
+| 655 | ContraLegRefID | STRING |  |
+| 656 | SettlCurrBidFxRate | FLOAT |  |
+| 657 | SettlCurrOfferFxRate | FLOAT |  |
+| 658 | QuoteRequestRejectReason | INT | `1` UnknownSymbol, `10` Pass, `2` Exchange, `3` QuoteRequestExceedsLimit, `4` TooLateToEnter, `5` InvalidPrice, `6` NotAuthorizedToRequestQuote, `7` NoMatchForInquiry, `8` NoMarketForInstrument, `9` NoInventory, `99` Other |
+| 659 | SideComplianceID | STRING |  |
+| 660 | AcctIDSource | INT | `1` BIC, `2` SIDCode, `3` TFM, `4` OMGEO, `5` DTCCCode, `99` Other |
+| 661 | AllocAcctIDSource | INT | `1` BIC, `2` SIDCode, `3` TFM, `4` OMGEO, `5` DTCCCode, `99` Other |
+| 662 | BenchmarkPrice | PRICE |  |
+| 663 | BenchmarkPriceType | INT |  |
+| 664 | ConfirmID | STRING |  |
+| 665 | ConfirmStatus | INT | `1` Received, `2` MismatchedAccount, `3` MissingSettlementInstructions, `4` Confirmed, `5` RequestRejected |
+| 666 | ConfirmTransType | INT | `0` New, `1` Replace, `2` Cancel |
+| 667 | ContractSettlMonth | MONTHYEAR |  |
+| 668 | DeliveryForm | INT | `1` BookEntry, `2` Bearer |
+| 669 | LastParPx | PRICE |  |
+| 670 | NoLegAllocs | NUMINGROUP |  |
+| 671 | LegAllocAccount | STRING |  |
+| 672 | LegIndividualAllocID | STRING |  |
+| 673 | LegAllocQty | QTY |  |
+| 674 | LegAllocAcctIDSource | INT | `1` BIC, `2` SIDCode, `3` TFM, `4` OMGEO, `5` DTCCCode, `99` Other |
+| 675 | LegSettlCurrency | CURRENCY |  |
+| 676 | LegBenchmarkCurveCurrency | CURRENCY |  |
+| 677 | LegBenchmarkCurveName | STRING | `EONIA` EONIA, `EUREPO` EUREPO, `Euribor` Euribor, `FutureSWAP` FutureSWAP, `LIBID` LIBID, `LIBOR` LIBOR, `MuniAAA` MuniAAA, `OTHER` OTHER, `Pfandbriefe` Pfandbriefe, `SONIA` SONIA, `SWAP` SWAP, `Treasury` Treasury |
+| 678 | LegBenchmarkCurvePoint | STRING |  |
+| 679 | LegBenchmarkPrice | PRICE |  |
+| 680 | LegBenchmarkPriceType | INT |  |
+| 681 | LegBidPx | PRICE |  |
+| 682 | LegIOIQty | STRING |  |
+| 683 | NoLegStipulations | NUMINGROUP |  |
+| 684 | LegOfferPx | PRICE |  |
+| 686 | LegPriceType | INT |  |
+| 687 | LegQty | QTY |  |
+| 688 | LegStipulationType | STRING |  |
+| 689 | LegStipulationValue | STRING |  |
+| 690 | LegSwapType | INT | `1` ParForPar, `2` ModifiedDuration, `4` Risk, `5` Proceeds |
+| 691 | Pool | STRING |  |
+| 692 | QuotePriceType | INT | `1` Percent, `10` Yield, `2` PerShare, `3` FixedAmount, `4` Discount, `5` Premium, `6` Spread, `7` TEDPrice, `8` TEDYield, `9` YieldSpread |
+| 693 | QuoteRespID | STRING |  |
+| 694 | QuoteRespType | INT | `1` Hit, `2` Counter, `3` Expired, `4` Cover, `5` DoneAway, `6` Pass |
+| 695 | QuoteQualifier | CHAR |  |
+| 696 | YieldRedemptionDate | LOCALMKTDATE |  |
+| 697 | YieldRedemptionPrice | PRICE |  |
+| 698 | YieldRedemptionPriceType | INT |  |
+| 699 | BenchmarkSecurityID | STRING |  |
+| 700 | ReversalIndicator | BOOLEAN |  |
+| 701 | YieldCalcDate | LOCALMKTDATE |  |
+| 702 | NoPositions | NUMINGROUP |  |
+| 703 | PosType | STRING | `ALC` AllocationTradeQty, `AS` OptionAssignment, `ASF` AsOfTradeQty, `DLV` DeliveryQty, `ETR` ElectronicTradeQty, `EX` OptionExerciseQty, `FIN` EndOfDayQty, `IAS` IntraSpreadQty, `IES` InterSpreadQty, `PA` AdjustmentQty, `PIT` PitTradeQty, `SOD` StartOfDayQty, `SPL` IntegralSplit, `TA` TransactionFromAssignment, `TOT` TotalTransactionQty, `TQ` TransactionQuantity, `TRF` TransferTradeQty, `TX` TransactionFromExercise, `XM` CrossMarginQty |
+| 704 | LongQty | QTY |  |
+| 705 | ShortQty | QTY |  |
+| 706 | PosQtyStatus | INT | `0` Submitted, `1` Accepted, `2` Rejected |
+| 707 | PosAmtType | STRING | `CASH` CashAmount, `CRES` CashResidualAmount, `FMTM` FinalMarkToMarketAmount, `IMTM` IncrementalMarkToMarketAmount, `PREM` PremiumAmount, `SMTM` StartOfDayMarkToMarketAmount, `TVAR` TradeVariationAmount, `VADJ` ValueAdjustedAmount |
+| 708 | PosAmt | AMT |  |
+| 709 | PosTransType | INT | `1` Exercise, `2` DoNotExercise, `3` PositionAdjustment, `4` PositionChangeSubmission, `5` Pledge |
+| 710 | PosReqID | STRING |  |
+| 711 | NoUnderlyings | NUMINGROUP |  |
+| 712 | PosMaintAction | INT | `1` New, `2` Replace, `3` Cancel |
+| 713 | OrigPosReqRefID | STRING |  |
+| 714 | PosMaintRptRefID | STRING |  |
+| 715 | ClearingBusinessDate | LOCALMKTDATE |  |
+| 716 | SettlSessID | STRING | `ETH` ElectronicTradingHours, `ITD` Intraday, `RTH` RegularTradingHours |
+| 717 | SettlSessSubID | STRING |  |
+| 718 | AdjustmentType | INT | `0` ProcessRequestAsMarginDisposition, `1` DeltaPlus, `2` DeltaMinus, `3` Final |
+| 719 | ContraryInstructionIndicator | BOOLEAN |  |
+| 720 | PriorSpreadIndicator | BOOLEAN |  |
+| 721 | PosMaintRptID | STRING |  |
+| 722 | PosMaintStatus | INT | `0` Accepted, `1` AcceptedWithWarnings, `2` Rejected, `3` Completed, `4` CompletedWithWarnings |
+| 723 | PosMaintResult | INT | `0` SuccessfulCompletion, `1` Rejected, `99` Other |
+| 724 | PosReqType | INT | `0` Positions, `1` Trades, `2` Exercises, `3` Assignments |
+| 725 | ResponseTransportType | INT | `0` Inband, `1` OutOfBand |
+| 726 | ResponseDestination | STRING |  |
+| 727 | TotalNumPosReports | INT |  |
+| 728 | PosReqResult | INT | `0` ValidRequest, `1` InvalidOrUnsupportedRequest, `2` NoPositionsFoundThatMatchCriteria, `3` NotAuthorizedToRequestPositions, `4` RequestForPositionNotSupported, `99` Other |
+| 729 | PosReqStatus | INT | `0` Completed, `1` CompletedWithWarnings, `2` Rejected |
+| 730 | SettlPrice | PRICE |  |
+| 731 | SettlPriceType | INT | `1` Final, `2` Theoretical |
+| 732 | UnderlyingSettlPrice | PRICE |  |
+| 733 | UnderlyingSettlPriceType | INT |  |
+| 734 | PriorSettlPrice | PRICE |  |
+| 735 | NoQuoteQualifiers | NUMINGROUP |  |
+| 736 | AllocSettlCurrency | CURRENCY |  |
+| 737 | AllocSettlCurrAmt | AMT |  |
+| 738 | InterestAtMaturity | AMT |  |
+| 739 | LegDatedDate | LOCALMKTDATE |  |
+| 740 | LegPool | STRING |  |
+| 741 | AllocInterestAtMaturity | AMT |  |
+| 742 | AllocAccruedInterestAmt | AMT |  |
+| 743 | DeliveryDate | LOCALMKTDATE |  |
+| 744 | AssignmentMethod | CHAR | `P` ProRata, `R` Random |
+| 745 | AssignmentUnit | QTY |  |
+| 746 | OpenInterest | AMT |  |
+| 747 | ExerciseMethod | CHAR | `A` Automatic, `M` Manual |
+| 748 | TotNumTradeReports | INT |  |
+| 749 | TradeRequestResult | INT | `0` Successful, `1` InvalidOrUnknownInstrument, `2` InvalidTypeOfTradeRequested, `3` InvalidParties, `4` InvalidTransportTypeRequested, `5` InvalidDestinationRequested, `8` TradeRequestTypeNotSupported, `9` NotAuthorized, `99` Other |
+| 750 | TradeRequestStatus | INT | `0` Accepted, `1` Completed, `2` Rejected |
+| 751 | TradeReportRejectReason | INT | `0` Successful, `1` InvalidPartyOnformation, `2` UnknownInstrument, `3` UnauthorizedToReportTrades, `4` InvalidTradeType, `99` Other |
+| 752 | SideMultiLegReportingType | INT | `1` SingleSecurity, `2` IndividualLegOfAMultilegSecurity, `3` MultilegSecurity |
+| 753 | NoPosAmt | NUMINGROUP |  |
+| 754 | AutoAcceptIndicator | BOOLEAN |  |
+| 755 | AllocReportID | STRING |  |
+| 756 | NoNested2PartyIDs | NUMINGROUP |  |
+| 757 | Nested2PartyID | STRING |  |
+| 758 | Nested2PartyIDSource | CHAR | `1` KoreanInvestorID, `2` TaiwaneseForeignInvestorID, `3` TaiwaneseTradingAcct, `4` MalaysianCentralDepository, `5` ChineseInvestorID, `6` UKNationalInsuranceOrPensionNumber, `7` USSocialSecurityNumber, `8` USEmployerOrTaxIDNumber, `9` AustralianBusinessNumber, `A` AustralianTaxFileNumber, `B` BIC, `C` GeneralIdentifier, `D` Proprietary, `E` ISOCountryCode, `F` SettlementEntityLocation, `G` MIC, `H` CSDParticipant, `I` ISITCAcronym |
+| 759 | Nested2PartyRole | INT | `1` ExecutingFirm, `10` SettlementLocation, `11` OrderOriginationTrader, `12` ExecutingTrader, `13` OrderOriginationFirm, `14` GiveupClearingFirm, `15` CorrespondantClearingFirm, `16` ExecutingSystem, `17` ContraFirm, `18` ContraClearingFirm, `19` SponsoringFirm, `2` BrokerOfCredit, `20` UnderlyingContraFirm, `21` ClearingOrganization, `22` Exchange, `24` CustomerAccount, `25` CorrespondentClearingOrganization, `26` CorrespondentBroker, `27` Buyer, `28` Custodian, `29` Intermediary, `3` ClientID, `30` Agent, `31` SubCustodian, `32` Beneficiary, `33` InterestedParty, `34` RegulatoryBody, `35` LiquidityProvider, `36` EnteringTrader, `37` ContraTrader, `38` PositionAccount, `4` ClearingFirm, `5` InvestorID, `6` IntroducingFirm, `7` EnteringFirm, `8` Locate, `9` FundManagerClientID |
+| 760 | Nested2PartySubID | STRING |  |
+| 761 | BenchmarkSecurityIDSource | STRING | `1` CUSIP, `2` SEDOL, `3` QUIK, `4` ISINNumber, `5` RICCode, `6` ISOCurrencyCode, `7` ISOCountryCode, `8` ExchangeSymbol, `9` ConsolidatedTapeAssociation, `A` BloombergSymbol, `B` Wertpapier, `C` Dutch, `D` Valoren, `E` Sicovam, `F` Belgian, `G` Common, `H` ClearingHouse, `I` ISDAFpMLSpecification, `J` OptionPriceReportingAuthority |
+| 762 | SecuritySubType | STRING |  |
+| 763 | UnderlyingSecuritySubType | STRING |  |
+| 764 | LegSecuritySubType | STRING |  |
+| 765 | AllowableOneSidednessPct | PERCENTAGE |  |
+| 766 | AllowableOneSidednessValue | AMT |  |
+| 767 | AllowableOneSidednessCurr | CURRENCY |  |
+| 768 | NoTrdRegTimestamps | NUMINGROUP |  |
+| 769 | TrdRegTimestamp | UTCTIMESTAMP |  |
+| 770 | TrdRegTimestampType | INT | `1` ExecutionTime, `2` TimeIn, `3` TimeOut, `4` BrokerReceipt, `5` BrokerExecution |
+| 771 | TrdRegTimestampOrigin | STRING |  |
+| 772 | ConfirmRefID | STRING |  |
+| 773 | ConfirmType | INT | `1` Status, `2` Confirmation, `3` ConfirmationRequestRejected |
+| 774 | ConfirmRejReason | INT | `1` MismatchedAccount, `2` MissingSettlementInstructions, `99` Other |
+| 775 | BookingType | INT | `0` RegularBooking, `1` CFD, `2` TotalReturnSwap |
+| 776 | IndividualAllocRejCode | INT | `0` UnknownAccount, `1` IncorrectQuantity, `10` UnknownOrStaleExecID, `11` MismatchedData, `12` UnknownClOrdID, `13` WarehouseRequestRejected, `2` IncorrectAveragePrice, `3` UnknownExecutingBrokerMnemonic, `4` CommissionDifference, `5` UnknownOrderID, `6` UnknownListID, `7` OtherSeeText, `8` IncorrectAllocatedQuantity, `9` CalculationDifference |
+| 777 | SettlInstMsgID | STRING |  |
+| 778 | NoSettlInst | NUMINGROUP |  |
+| 779 | LastUpdateTime | UTCTIMESTAMP |  |
+| 780 | AllocSettlInstType | INT | `0` UseDefaultInstructions, `1` DeriveFromParametersProvided, `2` FullDetailsProvided, `3` SSIDBIDsProvided, `4` PhoneForInstructions |
+| 781 | NoSettlPartyIDs | NUMINGROUP |  |
+| 782 | SettlPartyID | STRING |  |
+| 783 | SettlPartyIDSource | CHAR | `1` KoreanInvestorID, `2` TaiwaneseForeignInvestorID, `3` TaiwaneseTradingAcct, `4` MalaysianCentralDepository, `5` ChineseInvestorID, `6` UKNationalInsuranceOrPensionNumber, `7` USSocialSecurityNumber, `8` USEmployerOrTaxIDNumber, `9` AustralianBusinessNumber, `A` AustralianTaxFileNumber, `B` BIC, `C` GeneralIdentifier, `D` Proprietary, `E` ISOCountryCode, `F` SettlementEntityLocation, `G` MIC, `H` CSDParticipant, `I` ISITCAcronym |
+| 784 | SettlPartyRole | INT | `1` ExecutingFirm, `10` SettlementLocation, `11` OrderOriginationTrader, `12` ExecutingTrader, `13` OrderOriginationFirm, `14` GiveupClearingFirm, `15` CorrespondantClearingFirm, `16` ExecutingSystem, `17` ContraFirm, `18` ContraClearingFirm, `19` SponsoringFirm, `2` BrokerOfCredit, `20` UnderlyingContraFirm, `21` ClearingOrganization, `22` Exchange, `24` CustomerAccount, `25` CorrespondentClearingOrganization, `26` CorrespondentBroker, `27` Buyer, `28` Custodian, `29` Intermediary, `3` ClientID, `30` Agent, `31` SubCustodian, `32` Beneficiary, `33` InterestedParty, `34` RegulatoryBody, `35` LiquidityProvider, `36` EnteringTrader, `37` ContraTrader, `38` PositionAccount, `4` ClearingFirm, `5` InvestorID, `6` IntroducingFirm, `7` EnteringFirm, `8` Locate, `9` FundManagerClientID |
+| 785 | SettlPartySubID | STRING |  |
+| 786 | SettlPartySubIDType | INT | `1` Firm, `10` SecuritiesAccountNumber, `11` RegistrationNumber, `12` RegisteredAddressForConfirmation, `13` RegulatoryStatus, `14` RegistrationName, `15` CashAccountNumber, `16` BIC, `17` CSDParticipantMemberCode, `18` RegisteredAddress, `19` FundAccountName, `2` Person, `20` TelexNumber, `21` FaxNumber, `22` SecuritiesAccountName, `23` CashAccountName, `24` Department, `25` LocationDesk, `26` PositionAccountType, `3` System, `4` Application, `5` FullLegalNameOfFirm, `6` PostalAddress, `7` PhoneNumber, `8` EmailAddress, `9` ContactName |
+| 787 | DlvyInstType | CHAR | `C` Cash, `S` Securities |
+| 788 | TerminationType | INT | `1` Overnight, `2` Term, `3` Flexible, `4` Open |
+| 789 | NextExpectedMsgSeqNum | SEQNUM |  |
+| 790 | OrdStatusReqID | STRING |  |
+| 791 | SettlInstReqID | STRING |  |
+| 792 | SettlInstReqRejCode | INT | `0` UnableToProcessRequest, `1` UnknownAccount, `2` NoMatchingSettlementInstructionsFound, `99` Other |
+| 793 | SecondaryAllocID | STRING |  |
+| 794 | AllocReportType | INT | `3` SellsideCalculatedUsingPreliminary, `4` SellsideCalculatedWithoutPreliminary, `5` WarehouseRecap, `8` RequestToIntermediary |
+| 795 | AllocReportRefID | STRING |  |
+| 796 | AllocCancReplaceReason | INT | `1` OriginalDetailsIncomplete, `2` ChangeInUnderlyingOrderDetails, `99` Other |
+| 797 | CopyMsgIndicator | BOOLEAN |  |
+| 798 | AllocAccountType | INT | `1` CarriedCustomerSide, `2` CarriedNonCustomerSide, `3` HouseTrader, `4` FloorTrader, `6` CarriedNonCustomerSideCrossMargined, `7` HouseTraderCrossMargined, `8` JointBackOfficeAccount |
+| 799 | OrderAvgPx | PRICE |  |
+| 800 | OrderBookingQty | QTY |  |
+| 801 | NoSettlPartySubIDs | NUMINGROUP |  |
+| 802 | NoPartySubIDs | NUMINGROUP |  |
+| 803 | PartySubIDType | INT | `1` Firm, `10` SecuritiesAccountNumber, `11` RegistrationNumber, `12` RegisteredAddressForConfirmation, `13` RegulatoryStatus, `14` RegistrationName, `15` CashAccountNumber, `16` BIC, `17` CSDParticipantMemberCode, `18` RegisteredAddress, `19` FundAccountName, `2` Person, `20` TelexNumber, `21` FaxNumber, `22` SecuritiesAccountName, `23` CashAccountName, `24` Department, `25` LocationDesk, `26` PositionAccountType, `3` System, `4` Application, `5` FullLegalNameOfFirm, `6` PostalAddress, `7` PhoneNumber, `8` EmailAddress, `9` ContactName |
+| 804 | NoNestedPartySubIDs | NUMINGROUP |  |
+| 805 | NestedPartySubIDType | INT | `1` Firm, `10` SecuritiesAccountNumber, `11` RegistrationNumber, `12` RegisteredAddressForConfirmation, `13` RegulatoryStatus, `14` RegistrationName, `15` CashAccountNumber, `16` BIC, `17` CSDParticipantMemberCode, `18` RegisteredAddress, `19` FundAccountName, `2` Person, `20` TelexNumber, `21` FaxNumber, `22` SecuritiesAccountName, `23` CashAccountName, `24` Department, `25` LocationDesk, `26` PositionAccountType, `3` System, `4` Application, `5` FullLegalNameOfFirm, `6` PostalAddress, `7` PhoneNumber, `8` EmailAddress, `9` ContactName |
+| 806 | NoNested2PartySubIDs | NUMINGROUP |  |
+| 807 | Nested2PartySubIDType | INT | `1` Firm, `10` SecuritiesAccountNumber, `11` RegistrationNumber, `12` RegisteredAddressForConfirmation, `13` RegulatoryStatus, `14` RegistrationName, `15` CashAccountNumber, `16` BIC, `17` CSDParticipantMemberCode, `18` RegisteredAddress, `19` FundAccountName, `2` Person, `20` TelexNumber, `21` FaxNumber, `22` SecuritiesAccountName, `23` CashAccountName, `24` Department, `25` LocationDesk, `26` PositionAccountType, `3` System, `4` Application, `5` FullLegalNameOfFirm, `6` PostalAddress, `7` PhoneNumber, `8` EmailAddress, `9` ContactName |
+| 808 | AllocIntermedReqType | INT | `1` PendingAccept, `2` PendingRelease, `3` PendingReversal, `4` Accept, `5` BlockLevelReject, `6` AccountLevelReject |
+| 810 | UnderlyingPx | PRICE |  |
+| 811 | PriceDelta | FLOAT |  |
+| 812 | ApplQueueMax | INT |  |
+| 813 | ApplQueueDepth | INT |  |
+| 814 | ApplQueueResolution | INT | `0` NoActionTaken, `1` QueueFlushed, `2` OverlayLast, `3` EndSession |
+| 815 | ApplQueueAction | INT | `0` NoActionTaken, `1` QueueFlushed, `2` OverlayLast, `3` EndSession |
+| 816 | NoAltMDSource | NUMINGROUP |  |
+| 817 | AltMDSourceID | STRING |  |
+| 818 | SecondaryTradeReportID | STRING |  |
+| 819 | AvgPxIndicator | INT | `0` NoAveragePricing, `1` Trade, `2` LastTrade |
+| 820 | TradeLinkID | STRING |  |
+| 821 | OrderInputDevice | STRING |  |
+| 822 | UnderlyingTradingSessionID | STRING |  |
+| 823 | UnderlyingTradingSessionSubID | STRING |  |
+| 824 | TradeLegRefID | STRING |  |
+| 825 | ExchangeRule | STRING |  |
+| 826 | TradeAllocIndicator | INT | `0` AllocationNotRequired, `1` AllocationRequired, `2` UseAllocationProvidedWithTheTrade |
+| 827 | ExpirationCycle | INT | `0` ExpireOnTradingSessionClose, `1` ExpireOnTradingSessionOpen |
+| 828 | TrdType | INT | `0` RegularTrade, `1` BlockTrade, `10` AfterHoursTrade, `2` EFP, `3` Transfer, `4` LateTrade, `5` TTrade, `6` WeightedAveragePriceTrade, `7` BunchedTrade, `8` LateBunchedTrade, `9` PriorReferencePriceTrade |
+| 829 | TrdSubType | INT |  |
+| 830 | TransferReason | STRING |  |
+| 832 | TotNumAssignmentReports | INT |  |
+| 833 | AsgnRptID | STRING |  |
+| 834 | ThresholdAmount | PRICEOFFSET |  |
+| 835 | PegMoveType | INT | `0` Floating, `1` Fixed |
+| 836 | PegOffsetType | INT | `0` Price, `1` BasisPoints, `2` Ticks, `3` PriceTier |
+| 837 | PegLimitType | INT | `0` OrBetter, `1` Strict, `2` OrWorse |
+| 838 | PegRoundDirection | INT | `1` MoreAggressive, `2` MorePassive |
+| 839 | PeggedPrice | PRICE |  |
+| 840 | PegScope | INT | `1` Local, `2` National, `3` Global, `4` NationalExcludingLocal |
+| 841 | DiscretionMoveType | INT | `0` Floating, `1` Fixed |
+| 842 | DiscretionOffsetType | INT | `0` Price, `1` BasisPoints, `2` Ticks, `3` PriceTier |
+| 843 | DiscretionLimitType | INT | `0` OrBetter, `1` Strict, `2` OrWorse |
+| 844 | DiscretionRoundDirection | INT | `1` MoreAggressive, `2` MorePassive |
+| 845 | DiscretionPrice | PRICE |  |
+| 846 | DiscretionScope | INT | `1` Local, `2` National, `3` Global, `4` NationalExcludingLocal |
+| 847 | TargetStrategy | INT | `1` VWAP, `2` Participate, `3` MininizeMarketImpact |
+| 848 | TargetStrategyParameters | STRING |  |
+| 849 | ParticipationRate | PERCENTAGE |  |
+| 850 | TargetStrategyPerformance | FLOAT |  |
+| 851 | LastLiquidityInd | INT | `1` AddedLiquidity, `2` RemovedLiquidity, `3` LiquidityRoutedOut |
+| 852 | PublishTrdIndicator | BOOLEAN | `N` DoNotReportTrade, `Y` ReportTrade |
+| 853 | ShortSaleReason | INT | `0` DealerSoldShort, `1` DealerSoldShortExempt, `2` SellingCustomerSoldShort, `3` SellingCustomerSoldShortExempt, `4` QualifiedServiceRepresentative, `5` QSROrAGUContraSideSoldShortExempt |
+| 854 | QtyType | INT | `0` Units, `1` Contracts |
+| 855 | SecondaryTrdType | INT |  |
+| 856 | TradeReportType | INT | `0` Submit, `1` Alleged, `2` Accept, `3` Decline, `4` Addendum, `5` No, `6` TradeReportCancel, `7` LockedIn |
+| 857 | AllocNoOrdersType | INT | `0` NotSpecified, `1` ExplicitListProvided |
+| 858 | SharedCommission | AMT |  |
+| 859 | ConfirmReqID | STRING |  |
+| 860 | AvgParPx | PRICE |  |
+| 861 | ReportedPx | PRICE |  |
+| 862 | NoCapacities | NUMINGROUP |  |
+| 863 | OrderCapacityQty | QTY |  |
+| 864 | NoEvents | NUMINGROUP |  |
+| 865 | EventType | INT | `1` Put, `2` Call, `3` Tender, `4` SinkingFundCall, `99` Other |
+| 866 | EventDate | LOCALMKTDATE |  |
+| 867 | EventPx | PRICE |  |
+| 868 | EventText | STRING |  |
+| 869 | PctAtRisk | PERCENTAGE |  |
+| 870 | NoInstrAttrib | NUMINGROUP |  |
+| 871 | InstrAttribType | INT | `1` Flat, `10` OriginalIssueDiscount, `11` Callable, `12` EscrowedToMaturity, `13` EscrowedToRedemptionDate, `14` PreRefunded, `15` InDefault, `16` Unrated, `17` Taxable, `18` Indexed, `19` SubjectToAlternativeMinimumTax, `2` ZeroCoupon, `20` OriginalIssueDiscountPrice, `21` CallableBelowMaturityValue, `22` CallableWithoutNotice, `3` InterestBearing, `4` NoPeriodicPayments, `5` VariableRate, `6` LessFeeForPut, `7` SteppedCoupon, `8` CouponPeriod, `9` When, `99` Text |
+| 872 | InstrAttribValue | STRING |  |
+| 873 | DatedDate | LOCALMKTDATE |  |
+| 874 | InterestAccrualDate | LOCALMKTDATE |  |
+| 875 | CPProgram | INT | `1` Program3a3, `2` Program42, `99` Other |
+| 876 | CPRegType | STRING |  |
+| 877 | UnderlyingCPProgram | STRING |  |
+| 878 | UnderlyingCPRegType | STRING |  |
+| 879 | UnderlyingQty | QTY |  |
+| 880 | TrdMatchID | STRING |  |
+| 881 | SecondaryTradeReportRefID | STRING |  |
+| 882 | UnderlyingDirtyPrice | PRICE |  |
+| 883 | UnderlyingEndPrice | PRICE |  |
+| 884 | UnderlyingStartValue | AMT |  |
+| 885 | UnderlyingCurrentValue | AMT |  |
+| 886 | UnderlyingEndValue | AMT |  |
+| 887 | NoUnderlyingStips | NUMINGROUP |  |
+| 888 | UnderlyingStipType | STRING | `AMT` AlternativeMinimumTax, `AUTOREINV` AutoReinvestment, `BANKQUAL` BankQualified, `BGNCON` BargainConditions, `COUPON` CouponRange, `CURRENCY` ISOCurrencyCode, `CUSTOMDATE` CustomStart, `GEOG` Geographics, `HAIRCUT` ValuationDiscount, `INSURED` Insured, `ISSUE` IssueDate, `ISSUER` Issuer, `ISSUESIZE` IssueSizeRange, `LOOKBACK` LookbackDays, `LOT` ExplicitLotIdentifier, `LOTVAR` LotVariance, `MAT` MaturityYearAndMonth, `MATURITY` MaturityRange, `MAXSUBS` MaximumSubstitutions, `MINDNOM` MinimumDenomination, `MININCR` MinimumIncrement, `MINQTY` MinimumQuantity, `PAYFREQ` PaymentFrequency, `PIECES` NumberOfPieces, `PMAX` PoolsMaximum, `PPL` PoolsPerLot, `PPM` PoolsPerMillion, `PPT` PoolsPerTrade, `PRICE` PriceRange, `PRICEFREQ` PricingFrequency, `PROD` ProductionYear, `PROTECT` CallProtection, `PURPOSE` Purpose, `PXSOURCE` BenchmarkPriceSource, `RATING` RatingSourceAndRange, `REDEMPTION` TypeOfRedemption, `RESTRICTED` Restricted, `SECTOR` MarketSector, `SECTYPE` SecurityTypeIncludedOrExcluded, `STRUCT` Structure, `SUBSFREQ` SubstitutionsFrequency, `SUBSLEFT` SubstitutionsLeft, `TEXT` FreeformText, `TRDVAR` TradeVariance, `WAC` WeightedAverageCoupon, `WAL` WeightedAverageLifeCoupon, `WALA` WeightedAverageLoanAge, `WAM` WeightedAverageMaturity, `WHOLE` WholePool, `YIELD` YieldRange |
+| 889 | UnderlyingStipValue | STRING |  |
+| 890 | MaturityNetMoney | AMT |  |
+| 891 | MiscFeeBasis | INT | `0` Absolute, `1` PerUnit, `2` Percentage |
+| 892 | TotNoAllocs | INT |  |
+| 893 | LastFragment | BOOLEAN | `N` NotLastMessage, `Y` LastMessage |
+| 894 | CollReqID | STRING |  |
+| 895 | CollAsgnReason | INT | `0` Initial, `1` Scheduled, `2` TimeWarning, `3` MarginDeficiency, `4` MarginExcess, `5` ForwardCollateralDemand, `6` EventOfDefault, `7` AdverseTaxEvent |
+| 896 | CollInquiryQualifier | INT | `0` TradeDate, `1` GCInstrument, `2` CollateralInstrument, `3` SubstitutionEligible, `4` NotAssigned, `5` PartiallyAssigned, `6` FullyAssigned, `7` OutstandingTrades |
+| 897 | NoTrades | NUMINGROUP |  |
+| 898 | MarginRatio | PERCENTAGE |  |
+| 899 | MarginExcess | AMT |  |
+| 900 | TotalNetValue | AMT |  |
+| 901 | CashOutstanding | AMT |  |
+| 902 | CollAsgnID | STRING |  |
+| 903 | CollAsgnTransType | INT | `0` New, `1` Replace, `2` Cancel, `3` Release, `4` Reverse |
+| 904 | CollRespID | STRING |  |
+| 905 | CollAsgnRespType | INT | `0` Received, `1` Accepted, `2` Declined, `3` Rejected |
+| 906 | CollAsgnRejectReason | INT | `0` UnknownDeal, `1` UnknownOrInvalidInstrument, `2` UnauthorizedTransaction, `3` InsufficientCollateral, `4` InvalidTypeOfCollateral, `5` ExcessiveSubstitution, `99` Other |
+| 907 | CollAsgnRefID | STRING |  |
+| 908 | CollRptID | STRING |  |
+| 909 | CollInquiryID | STRING |  |
+| 910 | CollStatus | INT | `0` Unassigned, `1` PartiallyAssigned, `2` AssignmentProposed, `3` Assigned, `4` Challenged |
+| 911 | TotNumReports | INT |  |
+| 912 | LastRptRequested | BOOLEAN |  |
+| 913 | AgreementDesc | STRING |  |
+| 914 | AgreementID | STRING |  |
+| 915 | AgreementDate | LOCALMKTDATE |  |
+| 916 | StartDate | LOCALMKTDATE |  |
+| 917 | EndDate | LOCALMKTDATE |  |
+| 918 | AgreementCurrency | CURRENCY |  |
+| 919 | DeliveryType | INT | `0` VersusPayment, `1` Free, `2` TriParty, `3` HoldInCustody |
+| 920 | EndAccruedInterestAmt | AMT |  |
+| 921 | StartCash | AMT |  |
+| 922 | EndCash | AMT |  |
+| 923 | UserRequestID | STRING |  |
+| 924 | UserRequestType | INT | `1` LogOnUser, `2` LogOffUser, `3` ChangePasswordForUser, `4` RequestIndividualUserStatus |
+| 925 | NewPassword | STRING |  |
+| 926 | UserStatus | INT | `1` LoggedIn, `2` NotLoggedIn, `3` UserNotRecognised, `4` PasswordIncorrect, `5` PasswordChanged, `6` Other |
+| 927 | UserStatusText | STRING |  |
+| 928 | StatusValue | INT | `1` Connected, `2` NotConnectedUnexpected, `3` NotConnectedExpected, `4` InProcess |
+| 929 | StatusText | STRING |  |
+| 930 | RefCompID | STRING |  |
+| 931 | RefSubID | STRING |  |
+| 932 | NetworkResponseID | STRING |  |
+| 933 | NetworkRequestID | STRING |  |
+| 934 | LastNetworkResponseID | STRING |  |
+| 935 | NetworkRequestType | INT | `1` Snapshot, `2` Subscribe, `4` StopSubscribing, `8` LevelOfDetail |
+| 936 | NoCompIDs | NUMINGROUP |  |
+| 937 | NetworkStatusResponseType | INT | `1` Full, `2` IncrementalUpdate |
+| 938 | NoCollInquiryQualifier | NUMINGROUP |  |
+| 939 | TrdRptStatus | INT | `0` Accepted, `1` Rejected |
+| 940 | AffirmStatus | INT | `1` Received, `2` ConfirmRejected, `3` Affirmed |
+| 941 | UnderlyingStrikeCurrency | CURRENCY |  |
+| 942 | LegStrikeCurrency | CURRENCY |  |
+| 943 | TimeBracket | STRING |  |
+| 944 | CollAction | INT | `0` Retain, `1` Add, `2` Remove |
+| 945 | CollInquiryStatus | INT | `0` Accepted, `1` AcceptedWithWarnings, `2` Completed, `3` CompletedWithWarnings, `4` Rejected |
+| 946 | CollInquiryResult | INT | `0` Successful, `1` InvalidOrUnknownInstrument, `2` InvalidOrUnknownCollateralType, `3` InvalidParties, `4` InvalidTransportTypeRequested, `5` InvalidDestinationRequested, `6` NoCollateralFoundForTheTradeSpecified, `7` NoCollateralFoundForTheOrderSpecified, `8` CollateralInquiryTypeNotSupported, `9` UnauthorizedForCollateralInquiry, `99` Other |
+| 947 | StrikeCurrency | CURRENCY |  |
+| 948 | NoNested3PartyIDs | NUMINGROUP |  |
+| 949 | Nested3PartyID | STRING |  |
+| 950 | Nested3PartyIDSource | CHAR | `1` KoreanInvestorID, `2` TaiwaneseForeignInvestorID, `3` TaiwaneseTradingAcct, `4` MalaysianCentralDepository, `5` ChineseInvestorID, `6` UKNationalInsuranceOrPensionNumber, `7` USSocialSecurityNumber, `8` USEmployerOrTaxIDNumber, `9` AustralianBusinessNumber, `A` AustralianTaxFileNumber, `B` BIC, `C` GeneralIdentifier, `D` Proprietary, `E` ISOCountryCode, `F` SettlementEntityLocation, `G` MIC, `H` CSDParticipant, `I` ISITCAcronym |
+| 951 | Nested3PartyRole | INT | `1` ExecutingFirm, `10` SettlementLocation, `11` OrderOriginationTrader, `12` ExecutingTrader, `13` OrderOriginationFirm, `14` GiveupClearingFirm, `15` CorrespondantClearingFirm, `16` ExecutingSystem, `17` ContraFirm, `18` ContraClearingFirm, `19` SponsoringFirm, `2` BrokerOfCredit, `20` UnderlyingContraFirm, `21` ClearingOrganization, `22` Exchange, `24` CustomerAccount, `25` CorrespondentClearingOrganization, `26` CorrespondentBroker, `27` Buyer, `28` Custodian, `29` Intermediary, `3` ClientID, `30` Agent, `31` SubCustodian, `32` Beneficiary, `33` InterestedParty, `34` RegulatoryBody, `35` LiquidityProvider, `36` EnteringTrader, `37` ContraTrader, `38` PositionAccount, `4` ClearingFirm, `5` InvestorID, `6` IntroducingFirm, `7` EnteringFirm, `8` Locate, `9` FundManagerClientID |
+| 952 | NoNested3PartySubIDs | NUMINGROUP |  |
+| 953 | Nested3PartySubID | STRING |  |
+| 954 | Nested3PartySubIDType | INT | `1` Firm, `10` SecuritiesAccountNumber, `11` RegistrationNumber, `12` RegisteredAddressForConfirmation, `13` RegulatoryStatus, `14` RegistrationName, `15` CashAccountNumber, `16` BIC, `17` CSDParticipantMemberCode, `18` RegisteredAddress, `19` FundAccountName, `2` Person, `20` TelexNumber, `21` FaxNumber, `22` SecuritiesAccountName, `23` CashAccountName, `24` Department, `25` LocationDesk, `26` PositionAccountType, `3` System, `4` Application, `5` FullLegalNameOfFirm, `6` PostalAddress, `7` PhoneNumber, `8` EmailAddress, `9` ContactName |
+| 955 | LegContractSettlMonth | MONTHYEAR |  |
+| 956 | LegInterestAccrualDate | LOCALMKTDATE |  |
+| 969 | MinPriceIncrement | FLOAT |  |
+| 20001 | **CancelOnDisconnect** | BOOLEAN |  |
+| 20002 | **AccountSeq** | SEQNUM |  |
+| 20003 | **AccountReportReqID** | STRING |  |
+| 20004 | **FromAccountSeq** | SEQNUM |  |
+| 20005 | **AccountReportStatusType** | INT |  |
+| 20006 | **OwnerSession** | INT |  |
+| 20007 | **LatestAccountSeq** | SEQNUM |  |
+| 20008 | **LiquidationStatus** | INT |  |
+| 20009 | **LiquidationOutcome** | STRING |  |
+| 20010 | **AdlLots** | QTY |  |
+| 20011 | **AdlPosition** | INT |  |
+| 20012 | **AdlCash** | STRING |  |
+| 20013 | **AdlAtMark** | BOOLEAN |  |
+| 20014 | **LotSize** | FLOAT |  |
+| 20016 | **MaxTradeVol** | QTY |  |
+| 20017 | **CashDecimals** | INT |  |
+| 20018 | **XyzQuantum** | FLOAT |  |
+| 20019 | **TriggerSource** | INT |  |
+| 20020 | **TriggerDirection** | INT |  |

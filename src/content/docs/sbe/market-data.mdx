@@ -1,0 +1,463 @@
+---
+title: SBE market data
+description: Connecting and authenticating to the SBE market data gateway, subscriptions, snapshots and incremental messages, sequencing, recovery and every template layout.
+sidebar:
+  order: 4
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+The market data gateway at `xynthex.quantstratum.com:9880` (TLS) streams books, trades, marks, funding, reference data and instrument definitions from the [Xynthex schema](/sbe/schema/) (templates `1` to `24`).
+
+## Framing
+
+Each frame is a 4 byte **little endian** length followed by one SBE message of that length. The length excludes the 4 byte prefix. Frames are at most 65536 bytes. A larger frame from the client, or one that does not decode, closes the connection.
+
+## Connect and authenticate
+
+<Steps>
+
+1. Open a TLS connection to `xynthex.quantstratum.com:9880`.
+2. Within 5 seconds, send `MdLogon (1)` with your API key token from **Account > API Keys**.
+3. Wait for `MdLogonAck (2)`. It carries the heartbeat interval, the snapshot part size and the cash and XYZ scales.
+4. Send `Subscribe (4)` requests. Each is answered with `SubscribeAck (6)` and a snapshot, or `SubscribeReject (7)`.
+5. Read live messages, grouped in releases closed by `ReleaseEnd (20)`.
+
+</Steps>
+
+Any frame other than `MdLogon` first, or a token that does not verify, is answered with `MdLogonReject` reason 28 NotAuthorized and the connection is closed. An API key reads the venue's public feed.
+
+| `MdLogonReject.reason` | Cause |
+|---|---|
+| 28 NotAuthorized | Not an `MdLogon`, or bad token |
+| 20 SessionLimit | The feed has its maximum number of subscribers |
+| 25 Unsupported | Unknown feed |
+| 19 IngressFull | The venue did not answer in time |
+| 26 RunEnded | The run has ended |
+
+## Subscriptions
+
+Requests are processed one at a time, in the order sent. `requestId` is yours and is echoed.
+
+| `scope` | Subscribe sends | Then live |
+|---|---|---|
+| 0 Instruments | `SubscribeAck`; for each listed instrument (ascending id) `InstrumentDefinition` and `BookSnapshot` | `InstrumentDefinition`, `InstrumentStatus`, `BookDelta`, `Trade`, `Mark`, `FundingRate` of those instruments |
+| 1 All | `SubscribeAck`; `InstrumentDefinition` of every instrument, then `BookSnapshot` of every instrument, then `DefinitionsEnd` | The same for every instrument, including new listings |
+| 2 Reference | `SubscribeAck`; `RefSnapshot` | `IndexValue`, `OptionForward`, `Fixing`, `Settlement` |
+| 3 Definitions | `SubscribeAck`; `InstrumentDefinition` of every instrument, then `DefinitionsEnd` | `InstrumentDefinition`, `InstrumentStatus` |
+
+- The `instruments` group is read for scope 0 only. An unknown id gives `SubscribeReject` reason 0 UnknownInstrument naming it; more ids than there are instruments gives 25 Unsupported.
+- If the venue cannot serve the snapshot, the request gets `SubscribeReject` 19 IngressFull and the connection continues.
+- A `scope` value outside 0 to 3 closes the connection.
+- The snapshot is taken at one release (its `feedSeq`). Live messages of later releases follow the snapshot; they are held while the snapshot is being written, so nothing is lost.
+
+## Releases
+
+The venue publishes in releases. Every live message carries the `feedSeq` and `releaseT` of its release, and each release with at least one message for you ends with `ReleaseEnd (20)` carrying the same pair. Apply a release's messages together when its `ReleaseEnd` arrives. Snapshot messages carry the `feedSeq` of the release they were taken at.
+
+## Sequencing and recovery
+
+| Counter | Scope | Rule |
+|---|---|---|
+| `feedSeq` | Feed | Increases from release to release |
+| `instSeq` | Instrument | `BookSnapshot` gives the current value. Each `BookDelta`, `Trade`, `Mark` and `FundingRate` of the instrument is exactly one more. All parts of one `BookDelta` share one `instSeq` |
+| `defSeq` | Feed | Each `InstrumentStatus` is one more than the last seen; `DefinitionsEnd` and `InstrumentDefinition` give the current value. Checked under scopes 1 and 3 |
+| `refSeq` | Feed | `RefSnapshot` gives the current value; each `IndexValue`, `OptionForward`, `Fixing` and `Settlement` is one more |
+
+- A message whose counter equals the one held is a duplicate: drop it. A message with a counter more than one ahead is a gap: unsubscribe and subscribe again to get a fresh snapshot.
+- The server never sends a gap on purpose. A client that does not read fast enough is disconnected (slow consumer) rather than skipped; reconnect and subscribe again.
+- `Heartbeat (21)` is sent when nothing else was sent in a 1000 ms interval and carries the last release. Treat the stream as stale after 3 missed heartbeats.
+- `RunEnded (23)` means the run is over; the connection then closes.
+
+<Aside type="tip">
+Apply `BookSnapshot` parts from `part` 0 (clear the book) to the part with `lastPart` = 1. Apply `BookDelta` levels by `(side, price)`: set the quantity, or remove the level when `qty` is 0.
+</Aside>
+
+## Message layouts
+
+Offsets are from the start of the block, after the 8 byte SBE header.
+
+### MdLogon (1)
+
+Client to server. Must be the first frame.
+
+Template id `1`, block length 0.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+
+Variable data `token` follows the block: `length` uint16, then `length` bytes. API key token, UTF-8.
+
+### MdLogonAck (2)
+
+Server to client. The logon succeeded.
+
+Template id `2`, block length 37.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `feed` | uint32 | 4 | Feed id the session reads. |
+| 4 | `protocolVersion` | uint32 | 4 | Market data protocol version: 1. |
+| 8 | `heartbeatMs` | uint32 | 4 | Heartbeat interval, ms (1000). |
+| 12 | `snapshotPartLevels` | uint32 | 4 | Maximum levels per `BookSnapshot` or `BookDelta` part. |
+| 16 | `cashDecimals` | uint32 | 4 | Decimal places of one cash quantum (6: 1 quantum = 0.000001 USDC). |
+| 20 | `xyzQuantum` | Dec128 | 17 | Smallest XYZ amount (0.001). |
+
+### MdLogonReject (3)
+
+Server to client. The server closes the connection after it.
+
+Template id `3`, block length 2.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `reason` | uint16 | 2 | Reject reason number: 28 NotAuthorized, 20 SessionLimit, 25 Unsupported, 19 IngressFull, 26 RunEnded. |
+
+### Subscribe (4)
+
+Client to server.
+
+Template id `4`, block length 5.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `requestId` | uint32 | 4 | Client request id, echoed in the answer. |
+| 4 | `scope` | uint8 | 1 | 0 Instruments, 1 All, 2 Reference, 3 Definitions. |
+
+Repeating group `instruments` follows the block: a `groupSizeEncoding` header (`blockLength` uint16 = 4, `numInGroup` uint16), then `numInGroup` entries of 4 bytes:
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `instrument` | uint32 | 4 | Instrument id. |
+
+### Unsubscribe (5)
+
+Client to server. Needs no snapshot: when its turn comes it is applied and answered with `SubscribeAck`. For scope 0 it removes the listed instruments; other scopes end that scope's subscription.
+
+Template id `5`, block length 5.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `requestId` | uint32 | 4 | Client request id, echoed in the answer. |
+| 4 | `scope` | uint8 | 1 | 0 Instruments, 1 All, 2 Reference, 3 Definitions. |
+
+Repeating group `instruments` follows the block: a `groupSizeEncoding` header (`blockLength` uint16 = 4, `numInGroup` uint16), then `numInGroup` entries of 4 bytes:
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `instrument` | uint32 | 4 | Instrument id. |
+
+### SubscribeAck (6)
+
+Server to client. The request was accepted; its snapshot follows.
+
+Template id `6`, block length 4.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `requestId` | uint32 | 4 | Client request id, echoed in the answer. |
+
+### SubscribeReject (7)
+
+Server to client. The request was refused; the connection stays open.
+
+Template id `7`, block length 10.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `requestId` | uint32 | 4 | Client request id, echoed in the answer. |
+| 4 | `reason` | uint16 | 2 | 0 UnknownInstrument, 25 Unsupported (more ids than listed instruments), 19 IngressFull. |
+| 6 | `instrument` | uint32 | 4 | The unknown instrument for reason 0, else 0. |
+
+### DefinitionsEnd (24)
+
+Server to client. Ends the definitions (and books) snapshot of an All or Definitions subscribe.
+
+Template id `24`, block length 12.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `requestId` | uint32 | 4 | The `Subscribe` this ends. |
+| 4 | `defSeq` | uint64 | 8 | Definitions sequence of the snapshot. |
+
+### InstrumentDefinition (8)
+
+Server to client. In a snapshot, and live when an instrument is listed (status 0 Active).
+
+Template id `8`, block length 199.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `feedSeq` | uint64 | 8 | Release sequence of the feed: every message of one release carries the same value. |
+| 8 | `releaseT` | uint64 | 8 | Simulated time of the release, ns. |
+| 16 | `defSeq` | uint64 | 8 | Feed definitions sequence. |
+| 24 | `eventT` | uint64 | 8 | Simulated time of the definition, ns. |
+| 32 | `instrument` | uint32 | 4 | Instrument id. |
+| 36 | `symbol` | char[32] | 32 | Symbol, NUL padded (for example `XYZ-PERP`). |
+| 68 | `kind` | uint8 | 1 | 0 Spot, 1 Future, 2 Perpetual, 3 Option. |
+| 69 | `underlying` | char[8] | 8 | Underlying currency, NUL padded. |
+| 77 | `quote` | char[8] | 8 | Quote currency, NUL padded. |
+| 85 | `settlement` | char[8] | 8 | Settlement currency, NUL padded. |
+| 93 | `contractSize` | Dec128 | 17 | Contract size. |
+| 110 | `tick` | Dec128 | 17 | Price of one tick. |
+| 127 | `lot` | Dec128 | 17 | Size of one lot. |
+| 144 | `minQty` | uint64 | 8 | Minimum order quantity, lots. |
+| 152 | `maxQty` | uint64 | 8 | Maximum order quantity, lots. |
+| 160 | `feeSchedule` | uint32 | 4 | Fee schedule id. |
+| 164 | `expiry` | uint64 | 8 | Expiry, simulated ns; 0 for none. |
+| 172 | `listingTime` | uint64 | 8 | Listing time, simulated ns; 0 for an initial listing. |
+| 180 | `strike` | Dec128 | 17 | Option strike (scale 0); zero for other kinds. |
+| 197 | `putCall` | uint8 | 1 | 0 None, 1 Call, 2 Put. |
+| 198 | `status` | uint8 | 1 | 0 Active, 1 Halted, 2 Settling, 3 Expired. |
+
+### InstrumentStatus (9)
+
+Server to client. Live status change.
+
+Template id `9`, block length 37.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `feedSeq` | uint64 | 8 | Release sequence of the feed: every message of one release carries the same value. |
+| 8 | `releaseT` | uint64 | 8 | Simulated time of the release, ns. |
+| 16 | `defSeq` | uint64 | 8 | Feed definitions sequence. |
+| 24 | `eventT` | uint64 | 8 | Simulated time of the event, ns. |
+| 32 | `instrument` | uint32 | 4 | Instrument id. |
+| 36 | `status` | uint8 | 1 | 0 Active, 1 Halted, 2 Settling, 3 Expired. |
+
+### BookSnapshot (10)
+
+Server to client. Full book of one instrument: bids from best (highest) to worst, then asks from best (lowest) to worst. Large books come in parts; an empty book is one part with no levels.
+
+Template id `10`, block length 33.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `feedSeq` | uint64 | 8 | Release sequence of the feed: every message of one release carries the same value. |
+| 8 | `releaseT` | uint64 | 8 | Simulated time of the release, ns. |
+| 16 | `instrument` | uint32 | 4 | Instrument id. |
+| 20 | `instSeq` | uint64 | 8 | Per instrument sequence, contiguous from 1 across books, trades, marks and funding. |
+| 28 | `part` | uint32 | 4 | Part number, from 0. |
+| 32 | `lastPart` | uint8 | 1 | 1 on the last part, else 0. |
+
+Repeating group `levels` follows the block: a `groupSizeEncoding` header (`blockLength` uint16 = 25, `numInGroup` uint16), then `numInGroup` entries of 25 bytes:
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `side` | uint8 | 1 | 0 Bid, 1 Ask. |
+| 1 | `price` | Ticks128 | 16 | Level price, ticks. |
+| 17 | `qty` | uint64 | 8 | Level quantity, lots. In a delta, 0 removes the level. |
+
+### BookDelta (11)
+
+Server to client. Changed levels of one instrument. Each level carries its new total quantity; 0 removes the level. Large deltas come in parts that share one `instSeq`.
+
+Template id `11`, block length 33.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `feedSeq` | uint64 | 8 | Release sequence of the feed: every message of one release carries the same value. |
+| 8 | `releaseT` | uint64 | 8 | Simulated time of the release, ns. |
+| 16 | `instrument` | uint32 | 4 | Instrument id. |
+| 20 | `instSeq` | uint64 | 8 | Per instrument sequence, contiguous from 1 across books, trades, marks and funding. |
+| 28 | `part` | uint32 | 4 | Part number, from 0. |
+| 32 | `lastPart` | uint8 | 1 | 1 on the last part, else 0. |
+
+Repeating group `levels` follows the block: a `groupSizeEncoding` header (`blockLength` uint16 = 25, `numInGroup` uint16), then `numInGroup` entries of 25 bytes:
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `side` | uint8 | 1 | 0 Bid, 1 Ask. |
+| 1 | `price` | Ticks128 | 16 | Level price, ticks. |
+| 17 | `qty` | uint64 | 8 | Level quantity, lots. In a delta, 0 removes the level. |
+
+### Trade (12)
+
+Server to client. One trade.
+
+Template id `12`, block length 69.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `feedSeq` | uint64 | 8 | Release sequence of the feed: every message of one release carries the same value. |
+| 8 | `releaseT` | uint64 | 8 | Simulated time of the release, ns. |
+| 16 | `instrument` | uint32 | 4 | Instrument id. |
+| 20 | `instSeq` | uint64 | 8 | Per instrument sequence, contiguous from 1 across books, trades, marks and funding. |
+| 28 | `eventT` | uint64 | 8 | Simulated time of the event, ns. |
+| 36 | `tradeId` | uint64 | 8 | Trade id. |
+| 44 | `price` | Ticks128 | 16 | Trade price, ticks. |
+| 60 | `qty` | uint64 | 8 | Trade quantity, lots. |
+| 68 | `takerSide` | uint8 | 1 | Side of the taker: 0 Buy, 1 Sell. |
+
+### Mark (13)
+
+Server to client. Mark price update.
+
+Template id `13`, block length 62.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `feedSeq` | uint64 | 8 | Release sequence of the feed: every message of one release carries the same value. |
+| 8 | `releaseT` | uint64 | 8 | Simulated time of the release, ns. |
+| 16 | `instrument` | uint32 | 4 | Instrument id. |
+| 20 | `instSeq` | uint64 | 8 | Per instrument sequence, contiguous from 1 across books, trades, marks and funding. |
+| 28 | `eventT` | uint64 | 8 | Simulated time of the event, ns. |
+| 36 | `value` | Dec128 | 17 | Mark price. |
+| 53 | `hasOpenInterest` | uint8 | 1 | 1 when `openInterest` is set (since version 2). |
+| 54 | `openInterest` | uint64 | 8 | Open interest, lots (since version 2). |
+
+### FundingRate (14)
+
+Server to client. Funding rate of a perpetual.
+
+Template id `14`, block length 104.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `feedSeq` | uint64 | 8 | Release sequence of the feed: every message of one release carries the same value. |
+| 8 | `releaseT` | uint64 | 8 | Simulated time of the release, ns. |
+| 16 | `instrument` | uint32 | 4 | Instrument id. |
+| 20 | `instSeq` | uint64 | 8 | Per instrument sequence, contiguous from 1 across books, trades, marks and funding. |
+| 28 | `eventT` | uint64 | 8 | Simulated time of the event, ns. |
+| 36 | `rate` | Dec128 | 17 | Funding rate. |
+| 53 | `premium` | Dec128 | 17 | Premium component. |
+| 70 | `interest` | Dec128 | 17 | Interest component. |
+| 87 | `mark` | Dec128 | 17 | Mark price used. |
+
+### IndexValue (15)
+
+Server to client. Underlying index value.
+
+Template id `15`, block length 50.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `feedSeq` | uint64 | 8 | Release sequence of the feed: every message of one release carries the same value. |
+| 8 | `releaseT` | uint64 | 8 | Simulated time of the release, ns. |
+| 16 | `refSeq` | uint64 | 8 | Feed reference data sequence. |
+| 24 | `eventT` | uint64 | 8 | Simulated time of the event, ns. |
+| 32 | `value` | Dec128 | 17 | Index value. |
+| 49 | `stale` | uint8 | 1 | 1 when the index is stale. |
+
+### OptionForward (16)
+
+Server to client. Forward used for options of one expiry.
+
+Template id `16`, block length 57.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `feedSeq` | uint64 | 8 | Release sequence of the feed: every message of one release carries the same value. |
+| 8 | `releaseT` | uint64 | 8 | Simulated time of the release, ns. |
+| 16 | `refSeq` | uint64 | 8 | Feed reference data sequence. |
+| 24 | `eventT` | uint64 | 8 | Simulated time of the event, ns. |
+| 32 | `expiry` | uint64 | 8 | Expiry, simulated ns. |
+| 40 | `value` | Dec128 | 17 | Forward value. |
+
+### Fixing (17)
+
+Server to client. One fixing sample of an expiry.
+
+Template id `17`, block length 65.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `feedSeq` | uint64 | 8 | Release sequence of the feed: every message of one release carries the same value. |
+| 8 | `releaseT` | uint64 | 8 | Simulated time of the release, ns. |
+| 16 | `refSeq` | uint64 | 8 | Feed reference data sequence. |
+| 24 | `eventT` | uint64 | 8 | Simulated time of the event, ns. |
+| 32 | `expiry` | uint64 | 8 | Expiry, simulated ns. |
+| 40 | `k` | uint64 | 8 | Fixing sample number, from 1. |
+| 48 | `value` | Dec128 | 17 | Fixing value. |
+
+### Settlement (18)
+
+Server to client. Settlement price of an expiry.
+
+Template id `18`, block length 57.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `feedSeq` | uint64 | 8 | Release sequence of the feed: every message of one release carries the same value. |
+| 8 | `releaseT` | uint64 | 8 | Simulated time of the release, ns. |
+| 16 | `refSeq` | uint64 | 8 | Feed reference data sequence. |
+| 24 | `eventT` | uint64 | 8 | Simulated time of the event, ns. |
+| 32 | `expiry` | uint64 | 8 | Expiry, simulated ns. |
+| 40 | `price` | Dec128 | 17 | Settlement price. |
+
+### RefSnapshot (19)
+
+Server to client. Snapshot of the reference data for a Reference subscribe.
+
+Template id `19`, block length 51.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `feedSeq` | uint64 | 8 | Release sequence of the feed: every message of one release carries the same value. |
+| 8 | `releaseT` | uint64 | 8 | Simulated time of the release, ns. |
+| 16 | `refSeq` | uint64 | 8 | Feed reference data sequence. |
+| 24 | `indexEventT` | uint64 | 8 | Time of the index value, ns (0 without an index). |
+| 32 | `indexValue` | Dec128 | 17 | Index value (zero without an index). |
+| 49 | `indexStale` | uint8 | 1 | 1 when the index is stale. |
+| 50 | `hasIndex` | uint8 | 1 | 1 when the index fields are set. |
+
+Repeating group `forwards` follows the block: a `groupSizeEncoding` header (`blockLength` uint16 = 33, `numInGroup` uint16), then `numInGroup` entries of 33 bytes:
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `expiry` | uint64 | 8 | Expiry, simulated ns. |
+| 8 | `eventT` | uint64 | 8 | Time of the value, ns. |
+| 16 | `value` | Dec128 | 17 | Forward value. |
+
+Repeating group `fixings` follows the block: a `groupSizeEncoding` header (`blockLength` uint16 = 33, `numInGroup` uint16), then `numInGroup` entries of 33 bytes:
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `expiry` | uint64 | 8 | Expiry, simulated ns. |
+| 8 | `k` | uint64 | 8 | Fixing sample number, from 1. |
+| 16 | `value` | Dec128 | 17 | Fixing value. |
+
+### ReleaseEnd (20)
+
+Server to client. Ends a release: every live message since the previous `ReleaseEnd` carried this `feedSeq` and `releaseT`.
+
+Template id `20`, block length 16.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `feedSeq` | uint64 | 8 | The release that ends. |
+| 8 | `releaseT` | uint64 | 8 | Simulated time of the release, ns. |
+
+### Heartbeat (21)
+
+Server to client. Sent when nothing else was sent during a heartbeat interval (1000 ms).
+
+Template id `21`, block length 16.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `feedSeq` | uint64 | 8 | Last release sent. |
+| 8 | `releaseT` | uint64 | 8 | Time of that release, ns. |
+
+### RunEnded (23)
+
+Server to client. The run ended; the server closes the connection.
+
+Template id `23`, block length 8.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `feedSeq` | uint64 | 8 | Last release of the run. |
+
+### RunStatus (22)
+
+Defined in the schema but not sent by this server.
+
+Template id `22`, block length 34.
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `k` | Dec128 | 17 | Not sent by this server. |
+| 17 | `lagNs` | uint64 | 8 | Not sent by this server. |
+| 25 | `lateCount` | uint64 | 8 | Not sent by this server. |
+| 33 | `sealed` | uint8 | 1 | Not sent by this server. |

@@ -1,0 +1,75 @@
+---
+title: SBE overview
+description: The Xynthex SBE schema, byte order, message header and framing, and how the order entry (FIXP) and market data gateways differ.
+sidebar:
+  order: 1
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Xynthex offers two binary gateways that share one Simple Binary Encoding (SBE) schema: order entry over FIXP and market data over a length prefixed stream.
+
+## Schema
+
+| Item | Value |
+|---|---|
+| Schema id | `22617` |
+| Schema version | `3` |
+| Byte order | Little endian |
+| Encoding | SBE 1.0: standard message header, `groupSizeEncoding` groups, `varStringEncoding` variable data |
+| Templates | Market data `1` to `24`; order entry `100` to `129` |
+| Source | [`xynthex.xml`](https://github.com/quantstratum/xynthex/blob/main/crates/xynthex-sbe/schema/xynthex.xml) |
+
+The schema uses no SBE enums, no optional presence and no constants: every enumerated field is a plain `uint8` (reasons are `uint16`), and "none" is written as `0`. Types and value tables are on the [schema page](/sbe/schema/).
+
+### Versions
+
+Later versions only append fields or templates.
+
+| Version | Adds |
+|---|---|
+| 1 | Base schema |
+| 2 | `Fill.fee`; `Mark.hasOpenInterest` and `Mark.openInterest` |
+| 3 | Trigger templates `105`, `106` and `125` to `129` |
+
+The server writes version 3. Send version 3 in your headers: `PlaceTrigger (105)` and `CancelTrigger (106)` with a header version below 3 are refused. A decoder built for a lower version can read newer messages by honoring `blockLength`.
+
+## Message header
+
+Every SBE message starts with an 8 byte header:
+
+| Offset | Field | Type | Description |
+|---|---|---|---|
+| 0 | `blockLength` | uint16 | Length of the fixed block that follows |
+| 2 | `templateId` | uint16 | Message template |
+| 4 | `schemaId` | uint16 | `22617` (FIXP session messages: `2748`) |
+| 6 | `version` | uint16 | `3` (FIXP session messages: `0`) |
+
+After the block come the repeating groups, then the variable data fields, in schema order. Fields are at fixed offsets from the start of the block (after the header). Read the block with the `blockLength` of the header, not the length you expect, so that later versions decode.
+
+## Gateways
+
+| | Order entry | Market data |
+|---|---|---|
+| Endpoint | `xynthex.quantstratum.com:9879` | `xynthex.quantstratum.com:9880` |
+| Transport | TLS over TCP | TLS over TCP |
+| Framing | SOFH: 6 byte header, big endian length including the header, encoding type `0xEB50` | 4 byte little endian length of the SBE message (prefix excluded) |
+| Session layer | FIXP: Negotiate, Establish, keepalive, Terminate | None: `MdLogon` first, then requests |
+| Authentication | `Credentials (100)` inside Negotiate and Establish | Token in `MdLogon (1)` |
+| Client flow | Idempotent or Unsequenced | n/a |
+| Templates | `100` to `129` | `1` to `24` |
+| Maximum frame | 4096 bytes including SOFH, both directions | 65536 bytes |
+| Handshake deadline | 10 s from accept | 5 s from accept to `MdLogon` |
+
+Both gateways authenticate with the same API key token as REST, WebSocket and FIX: create one in **Account > API Keys**. See [Accounts and API keys](/concepts/accounts-and-keys/).
+
+<Aside type="note">
+Prices are integer ticks and quantities integer lots. Convert with the instrument's `tick` and `lot` from `InstrumentDefinition (8)` on the market data gateway. Cash is in quanta of 10^-6 USDC (`cashDecimals` = 6).
+</Aside>
+
+## Pages
+
+- [Schema](/sbe/schema/): primitive types, composites and every value table.
+- [Order entry](/sbe/order-entry/): FIXP session, credentials, order messages and reports.
+- [Market data](/sbe/market-data/): logon, subscriptions, snapshots, deltas and recovery.
+- [Examples](/sbe/examples/): annotated byte layouts.

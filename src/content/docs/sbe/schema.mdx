@@ -1,0 +1,169 @@
+---
+title: SBE schema
+description: Primitive types, composites (Ticks128, Quanta128, Dec128), fixed strings and every enumerated value of the Xynthex SBE schema 22617 version 3.
+sidebar:
+  order: 2
+---
+
+Schema id `22617`, version `3`, little endian. All integers are little endian two's complement or unsigned as named.
+
+## Primitive types
+
+| Type | Size | Notes |
+|---|---|---|
+| uint8 | 1 | Also every enumerated field |
+| uint16 | 2 | Reasons, header fields |
+| uint32 | 4 | Instrument ids, account ids, session ids, request ids |
+| uint64 | 8 | Order ids, `clOrdId`, quantities (lots), times (ns), sequence numbers |
+| int64 | 8 | Signed positions |
+
+There is no null value: optional numbers are `0` when absent.
+
+## Composites
+
+### messageHeader (8 bytes)
+
+| Offset | Field | Type |
+|---|---|---|
+| 0 | `blockLength` | uint16 |
+| 2 | `templateId` | uint16 |
+| 4 | `schemaId` | uint16 |
+| 6 | `version` | uint16 |
+
+### groupSizeEncoding (4 bytes)
+
+| Offset | Field | Type |
+|---|---|---|
+| 0 | `blockLength` | uint16: length of one entry |
+| 2 | `numInGroup` | uint16: number of entries |
+
+### varStringEncoding
+
+| Offset | Field | Type |
+|---|---|---|
+| 0 | `length` | uint16 |
+| 2 | `varData` | `length` bytes, UTF-8 |
+
+### Ticks128 (16 bytes): prices
+
+An unsigned 128 bit count of ticks. `value = hi * 2^64 + lo`. Price = `value * tick`.
+
+| Offset | Field | Type |
+|---|---|---|
+| 0 | `lo` | uint64 |
+| 8 | `hi` | uint64 |
+
+### Quanta128 (16 bytes): cash
+
+A signed 128 bit count of cash quanta, two's complement split in two words: `value = hi * 2^64 + lo` with `hi` signed. One quantum is 10^-`cashDecimals` USDC; `cashDecimals` is 6 (`SessionInfo`, `MdLogonAck`).
+
+| Offset | Field | Type |
+|---|---|---|
+| 0 | `lo` | uint64 |
+| 8 | `hi` | int64 |
+
+### Dec128 (17 bytes): published decimals
+
+A decimal as a signed 128 bit mantissa and a scale: `value = (hi * 2^64 + lo) / 10^scale`, with `hi` signed. Used for tick, lot, contract size, strike, marks, funding, index and reference values, and `xyzQuantum`.
+
+| Offset | Field | Type |
+|---|---|---|
+| 0 | `lo` | uint64 |
+| 8 | `hi` | int64 |
+| 16 | `scale` | uint8 |
+
+Example: `0.001` is `lo=1`, `hi=0`, `scale=3`.
+
+### Fixed strings
+
+| Type | Size | Use |
+|---|---|---|
+| `Symbol` | char[32] | Instrument symbol, ASCII, padded with `0x00` |
+| `Currency` | char[8] | Currency code, ASCII, padded with `0x00` |
+
+## Units
+
+| Quantity | Wire type | Unit |
+|---|---|---|
+| Price | Ticks128 | Ticks of the instrument's `tick` |
+| Order and trade quantity | uint64 | Lots of the instrument's `lot` |
+| Position | int64 | Lots, signed |
+| Cash, fee | Quanta128 | 10^-6 USDC, signed |
+| Time | uint64 | Simulated time, ns since the Unix epoch |
+
+## Value tables
+
+### Order entry
+
+| Field | Values |
+|---|---|
+| `side` | 0 Buy, 1 Sell |
+| `ordType` | 0 Limit, 1 Market |
+| `tif` | 0 GTC, 1 IOC, 2 FOK |
+| `by` (cancel, replace) | 0 by `orderId`, 1 by `clOrdId` |
+| `cod` (Credentials) | 0 account default, 1 on, 2 off |
+| `status` (order reports) | 0 New, 1 PartiallyFilled, 2 Filled, 3 Cancelled, 4 Rejected |
+| `terminal` | 0 Filled, 1 Cancelled |
+| `cancelReason` | 0 Requested, 1 IocRemainder, 2 EngineAbort, 3 ResidualRefused, 4 SelfTradePrevention, 5 MassCancel, 6 Liquidation, 7 AutoDeleverage, 8 ReplaceRejected, 9 SessionClose |
+| `liquidity` | 0 Maker, 1 Taker |
+| `closeReason` | 0 Logout, 1 Disconnect, 2 HeartbeatTimeout, 3 SlowConsumer, 4 Operator |
+| `state` (LiquidationStatus) | 0 Started, 1 Ended |
+| `outcome` (LiquidationStatus) | 0 none (on start), 1 Recovered, 2 Open, 3 Uncovered, 4 PlanUnavailable, 5 ClosedCovered, 6 ClosedByAdl |
+| `source` (triggers) | 0 Last, 1 Mark, 2 Index |
+| `op` (triggers) | 0 AtOrAbove, 1 AtOrBelow |
+| `reduceOnly`, `replayed`, `atMark` | 0 no, 1 yes |
+| `TriggerRejected.reason` | 0 UnknownAccount, 1 UnknownInstrument, 2 Invalid, 3 DuplicateClOrdId, 4 UnknownTrigger, 5 NotOwner, 6 Session, 7 QuantityOutOfRange |
+| `TriggerCancelled.reason` | 0 Requested, 1 Liquidation, 2 ReduceOnly, 3 Oco, 4 Expired, 5 SessionClosed |
+
+### Market data
+
+| Field | Values |
+|---|---|
+| `scope` | 0 Instruments, 1 All, 2 Reference, 3 Definitions |
+| `side` (book levels) | 0 Bid, 1 Ask |
+| `takerSide` | 0 Buy, 1 Sell |
+| `kind` | 0 Spot, 1 Future, 2 Perpetual, 3 Option |
+| `putCall` | 0 None, 1 Call, 2 Put |
+| `status` (instrument) | 0 Active, 1 Halted, 2 Settling, 3 Expired |
+| `lastPart`, `stale`, `hasIndex`, `hasOpenInterest` | 0 no, 1 yes |
+
+### Reject reasons
+
+`reason` fields (`OrderRejected`, `ReplaceRejected`, `CancelRejected`, `EdgeReject`, `MdLogonReject`, `SubscribeReject`) carry these numbers. The names match FIX `Text (58)` and the WebSocket API.
+
+| Number | Name |
+|---|---|
+| 0 | `UnknownInstrument` |
+| 1 | `NotActive` |
+| 2 | `DuplicateClOrdId` |
+| 3 | `QuantityOutOfRange` |
+| 4 | `ZeroPrice` |
+| 5 | `ZeroQuantity` |
+| 6 | `RateLimited` |
+| 7 | `InsufficientCollateral` |
+| 8 | `AdmissionOther` |
+| 9 | `NoOppositePrice` |
+| 10 | `CollarOverflow` |
+| 11 | `OrderIdExhausted` |
+| 12 | `BookRefused` |
+| 13 | `PriceBand` |
+| 14 | `LeafRefused` |
+| 15 | `UnknownOrder` |
+| 16 | `NotOwner` |
+| 17 | `SessionNotOpen` |
+| 18 | `SessionAccountMismatch` |
+| 19 | `IngressFull` |
+| 20 | `SessionLimit` |
+| 21 | `InvalidClOrdId` |
+| 22 | `InvalidPrice` |
+| 23 | `InvalidQuantity` |
+| 24 | `UnknownOrderRef` |
+| 25 | `Unsupported` |
+| 26 | `RunEnded` |
+| 27 | `NotLoggedOn` |
+| 28 | `NotAuthorized` |
+| 29 | `UnknownAccount` |
+| 30 | `NotExternal` |
+| 31 | `ReduceOnly` |
+
+`subCode` carries the order book's own reject code when `reason` is 12 `BookRefused`, and `text` its name (for example `PostOnlyWouldCross`). `text` on `OrderRejected` also carries the detail of 8 `AdmissionOther`.
