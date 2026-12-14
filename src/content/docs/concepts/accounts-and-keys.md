@@ -48,7 +48,7 @@ A new account is opened in the live run with:
 
 **Add Funds** in **Profile & Funds** deposits more USDC (in whole USDC) and XYZ (in spot lots) into the live run. A deposit must be positive, and each amount is limited to `1000000000000000` base units (1,000,000,000 USDC or 1,000,000,000,000 XYZ lots) per request.
 
-Balances live in the run. Each run starts with fresh accounts: positions, open orders and deposits do not carry over to the next run. The account is opened again in each new run with the starting balances above when it is admitted (see [Runs and sessions](/concepts/runs-and-sessions/#accounts-in-a-new-run)).
+Balances live in the run. Positions, open orders and realised PnL do not carry over to the next run. The account itself does: the venue declares it again at the start of each run with its opening balances plus the deposits accepted since (see [Runs and sessions](/concepts/runs-and-sessions/#accounts-in-a-new-run)).
 
 ## Cancel on disconnect
 

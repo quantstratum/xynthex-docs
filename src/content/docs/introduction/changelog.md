@@ -7,6 +7,16 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.0.1 (2026-12-14)
+
+Fixes from the first days of the public venue. No protocol change: every message and field of 1.0.0 is unchanged.
+
+- Accounts are kept across runs: an account the venue has admitted is declared again at the start of each new run, with its opening balances plus the deposits accepted since, so a client that reconnects with its token opens an order session at once ([Accounts in a new run](/concepts/runs-and-sessions/#accounts-in-a-new-run)).
+- An order session opened right after the `welcome` is no longer refused with `SessionLimit`: the account view and the order session have separate waits.
+- Accounts opened during a run get their collateral view.
+- The subscribe snapshot of an instrument carries its last mark and funding rate at the snapshot's `instSeq`.
+- The API key list (`GET /auth/api-keys`) returns the last 4 characters of each token in `suffix`.
+
 ## 1.0.0 (2026-12-14)
 
 Baseline release of the public venue and its APIs.

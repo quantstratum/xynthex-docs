@@ -79,9 +79,11 @@ What a client must do:
 
 ### Accounts in a new run
 
-An account is opened in a run when the account service admits it: when the account is created, when you sign in, and each time the web application starts a trading session. The account then starts the run with the starting balances (10,000,000 USDC and 100 XYZ).
+An account is opened in a run when the account service admits it: when the account is created, when you sign in, and each time the web application starts a trading session. The account starts with the starting balances (10,000,000 USDC and 100 XYZ).
 
-Until the account has been admitted into the current run, `openSession` (and a FIX Logon or SBE Establish) is refused with `UnknownAccount`, and account scoped REST endpoints answer `NotExternal`. A program that runs on its own across runs should, on `UnknownAccount`, have the account opened again (sign in to or reload the web application) and retry with backoff.
+Since 1.0.1 the venue keeps every account it has admitted and declares it again at the start of each new run, so a program that reconnects with the token it already holds can open an order session at once, without signing in again. A kept account starts each run with its opening balances plus the deposits accepted since; positions, open orders and realised PnL do not carry over. A temporary account is forgotten when it is retired (logout or expiry).
+
+If an order session is still refused with `UnknownAccount` (an account the venue could not declare, or one created while the venue was restarting), have the account opened again (sign in to or reload the web application) and retry with backoff. Account scoped REST endpoints answer `NotExternal` in the same case.
 
 ## Order sessions
 
