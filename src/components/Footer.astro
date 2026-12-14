@@ -1,15 +1,51 @@
 ---
+// Starlight's footer (edit link, last updated, pagination) plus the QuantStratum maker line.
+// The splash home shows only the maker line.
 import Default from '@astrojs/starlight/components/Footer.astro';
 import { Image } from 'astro:assets';
 import logo from '../assets/quantstratum.png';
+
+const isSplash = Astro.locals.starlightRoute.entry.data.template === 'splash';
 ---
 
-<Default><slot /></Default>
-<footer class="site-footer">
+{!isSplash && <Default><slot /></Default>}
+<footer class:list={['site-footer', { splash: isSplash }]}>
   <span class="maker">
     <Image src={logo} alt="" width={20} height={20} />
-    Built by <strong>QuantStratum</strong> ·
-    <a href="https://quantstratum.com" target="_blank" rel="noopener noreferrer">quantstratum.com ↗</a>
+    <span>Built by <strong>QuantStratum</strong> ·
+    <a href="https://quantstratum.com" target="_blank" rel="noopener noreferrer">quantstratum.com ↗</a></span>
   </span>
   <span>© 2026 QuantStratum · MIT licensed</span>
 </footer>
+
+<script>
+  // Copy buttons across EndpointList and <Method>.
+  document.addEventListener('click', async (event) => {
+    const button = (event.target as Element | null)?.closest<HTMLButtonElement>('button.xx-copy');
+    if (!button?.dataset.copy) return;
+    try {
+      await navigator.clipboard.writeText(button.dataset.copy);
+      button.dataset.copied = '';
+      setTimeout(() => delete button.dataset.copied, 1500);
+    } catch {
+      /* Clipboard refused (insecure context or no permission): leave the button as is. */
+    }
+  });
+
+  // Below 50rem a wide table fades at its right edge and gets a "Scroll sideways" hint.
+  const tables = document.querySelectorAll<HTMLElement>('.sl-markdown-content .table-wrap');
+  const update = (wrap: HTMLElement) => {
+    const overflowing = wrap.scrollWidth > wrap.clientWidth + 1;
+    wrap.classList.toggle('is-overflowing', overflowing);
+    wrap.classList.toggle('at-end', wrap.scrollLeft + wrap.clientWidth >= wrap.scrollWidth - 1);
+  };
+  tables.forEach((wrap) => {
+    const hint = document.createElement('p');
+    hint.className = 'table-hint';
+    hint.setAttribute('aria-hidden', 'true');
+    hint.textContent = 'Scroll sideways for all columns →';
+    wrap.after(hint);
+    wrap.addEventListener('scroll', () => update(wrap), { passive: true });
+    new ResizeObserver(() => update(wrap)).observe(wrap);
+  });
+</script>

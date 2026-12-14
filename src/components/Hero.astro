@@ -1,0 +1,152 @@
+---
+// Splash hero: badge row, title, tagline, actions and figures on the left, a terminal code panel on the right.
+// Everything comes from the page frontmatter (`hero` and `home`).
+import { Code, LinkButton } from '@astrojs/starlight/components';
+
+const { data } = Astro.locals.starlightRoute.entry;
+const { title = data.title, tagline, actions = [] } = data.hero || {};
+const home = data.home;
+---
+
+<div class="xx-hero">
+	<div class="copy">
+		{home && (
+			<p class="pill">
+				<span class="badge">{home.badge}</span>
+				<span>{home.protocols}</span>
+			</p>
+		)}
+		<h1 id="_top" data-page-title set:html={title} />
+		{tagline && <div class="tagline" set:html={tagline} />}
+		{actions.length > 0 && (
+			<div class="actions">
+				{actions.map(({ attrs: { class: className, ...attrs } = {}, icon, link: href, text, variant }) => (
+					<LinkButton {href} {variant} icon={icon?.name} class:list={[className]} {...attrs}>
+						{text}
+						{icon?.html && <Fragment set:html={icon.html} />}
+					</LinkButton>
+				))}
+			</div>
+		)}
+		{home && home.stats.length > 0 && (
+			<dl class="stats">
+				{home.stats.map(({ value, label }) => (
+					<div>
+						<dt>{label}</dt>
+						<dd>{value}</dd>
+					</div>
+				))}
+			</dl>
+		)}
+	</div>
+	{home?.code && (
+		<div class="panel">
+			<Code code={home.code.code} lang={home.code.lang} title={home.code.title} frame="terminal" />
+		</div>
+	)}
+</div>
+
+<style>
+	.xx-hero {
+		position: relative;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-items: center;
+		gap: 2.5rem;
+		padding-block: 2.5rem 3rem;
+	}
+	.xx-hero::before {
+		content: '';
+		position: absolute;
+		z-index: -1;
+		inset: -6rem -50vw 0;
+		background: radial-gradient(
+			ellipse 50% 55% at 45% 75%,
+			color-mix(in srgb, var(--sl-color-accent) var(--xx-hero-glow), transparent),
+			transparent
+		);
+		pointer-events: none;
+	}
+	.copy {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 1.25rem;
+	}
+	.pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin: 0 0 0.5rem;
+		border: 1px solid var(--sl-color-hairline);
+		border-radius: 999px;
+		background: var(--sl-color-bg-nav);
+		padding: 0.25rem 0.75rem 0.25rem 0.3125rem;
+		font-size: 0.75rem;
+		line-height: 1.25rem;
+		color: var(--sl-color-gray-1);
+	}
+	.badge {
+		border-radius: 999px;
+		background: var(--sl-color-accent-low);
+		padding: 0 0.4375rem;
+		font-family: var(--__sl-font-mono);
+		font-size: 0.625rem;
+		font-weight: 600;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: var(--sl-color-accent-high);
+	}
+	h1 {
+		max-width: 13ch;
+		margin: 0;
+		font-size: clamp(2.25rem, 1.5rem + 2.5vw, 3rem);
+		line-height: 1.17;
+		letter-spacing: -0.02em;
+		font-weight: 600;
+		color: var(--sl-color-white);
+	}
+	.tagline {
+		max-width: 32rem;
+		font-size: 1.125rem;
+		line-height: 1.75rem;
+		color: var(--sl-color-gray-2);
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+	}
+	.stats {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 1rem 2.5rem;
+		margin: 1rem 0 0;
+	}
+	.stats div {
+		display: flex;
+		flex-direction: column-reverse;
+	}
+	.stats dd {
+		margin: 0;
+		font-family: var(--__sl-font-mono);
+		font-size: 0.9375rem;
+		line-height: 1.5rem;
+		color: var(--sl-color-white);
+	}
+	.stats dt {
+		font-size: 0.6875rem;
+		line-height: 1rem;
+		color: var(--sl-color-gray-3);
+	}
+	.panel {
+		min-width: 0;
+	}
+	@media (min-width: 64rem) {
+		.xx-hero {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+			gap: 5rem;
+			padding-block: 4rem 4.5rem;
+		}
+	}
+</style>

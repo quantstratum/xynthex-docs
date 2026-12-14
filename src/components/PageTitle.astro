@@ -1,0 +1,43 @@
+---
+// Overline (frontmatter `eyebrow`, else the sidebar groups that hold the page) above the H1.
+import type { StarlightRouteData } from '@astrojs/starlight/route-data';
+
+type Entry = StarlightRouteData['sidebar'][number];
+const { entry, sidebar } = Astro.locals.starlightRoute;
+
+const trail = (entries: Entry[], path: string[] = []): string[] | undefined => {
+	for (const e of entries) {
+		if (e.type === 'link' && e.isCurrent) return path;
+		if (e.type === 'group') {
+			const found = trail(e.entries, [...path, e.label]);
+			if (found) return found;
+		}
+	}
+	return undefined;
+};
+
+const eyebrow = entry.data.eyebrow ?? trail(sidebar)?.join(' / ');
+---
+
+{eyebrow && <p class="eyebrow">{eyebrow}</p>}
+<h1 id="_top">{entry.data.title}</h1>
+
+<style>
+	.eyebrow {
+		margin: 0 0 0.5rem;
+		font-size: 0.6875rem;
+		font-weight: 600;
+		line-height: 1rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--sl-color-text-accent);
+	}
+	h1 {
+		margin: 0;
+		font-size: var(--sl-text-h1);
+		line-height: var(--xx-h1-lh);
+		letter-spacing: -0.015em;
+		font-weight: 600;
+		color: var(--sl-color-white);
+	}
+</style>

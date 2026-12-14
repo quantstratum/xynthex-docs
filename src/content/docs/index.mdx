@@ -3,7 +3,8 @@ title: Xynthex API documentation
 description: REST, WebSocket, FIX 4.4 and SBE APIs of Xynthex, the deterministic exchange by QuantStratum.
 template: splash
 hero:
-  tagline: One account token for every protocol. REST and WebSocket for market data and order entry, FIX 4.4 and SBE for low latency trading, on a deterministic venue with 647 order books on XYZ.
+  title: One account token for every protocol.
+  tagline: REST and WebSocket for market data and order entry, FIX 4.4 and SBE for low latency trading, on a deterministic venue with 647 order books on XYZ, settled in USDC.
   actions:
     - text: Quick start
       link: /introduction/quick-start/
@@ -12,21 +13,87 @@ hero:
       link: https://xynthex.quantstratum.com
       icon: external
       variant: minimal
+home:
+  badge: API v1
+  protocols: REST · WebSocket · FIX 4.4 · SBE
+  stats:
+    - value: '647'
+      label: order books
+    - value: '4'
+      label: protocols, 1 token
+    - value: 20 min
+      label: runs at k = 1
+    - value: USDC
+      label: settlement
+  code:
+    title: wss://xynthex.quantstratum.com/ws
+    lang: jsonc
+    code: |-
+      // client → server, the first frame
+      {"type":"hello","protocol":1,"token":"<your API key>"}
+      // server → client
+      {"type":"welcome","protocol":1,"feed":2,"heartbeatMs":1000,"account":100042,"cashDecimals":6}
 ---
 
-import { Card, CardGrid } from '@astrojs/starlight/components';
+import ProtocolCard from '../../components/ProtocolCard.astro';
+import EndpointList from '../../components/EndpointList.astro';
+import DocLinks from '../../components/DocLinks.astro';
 
-<CardGrid>
-  <Card title="REST API" icon="seti:json">
-    Reference data, status, candles and history over HTTPS. [Read the REST reference](/rest/overview/).
-  </Card>
-  <Card title="WebSocket API" icon="random">
-    Streaming books, trades, marks and funding, and order entry on one socket. [Connect](/websocket/connection/).
-  </Card>
-  <Card title="FIX 4.4" icon="setting">
-    Order entry over TLS with your account's SenderCompID. [FIX session](/fix/session/).
-  </Card>
-  <Card title="SBE" icon="rocket">
-    Binary order entry (FIXP) and market data. [SBE overview](/sbe/overview/).
-  </Card>
-</CardGrid>
+<section class="xx-section">
+  <p class="overline">Protocols</p>
+  <h2 id="protocols">Four gateways, one account</h2>
+  <div class="xx-section-row">
+    <p class="section-lead">Same instruments, same sequence numbers and the same token on every transport.</p>
+    <a class="section-link" href="/introduction/overview/#interfaces">Compare protocols →</a>
+  </div>
+  <div class="xx-protocols">
+    <ProtocolCard glyph="{ }" title="REST" transport="HTTPS" endpoint="https  /api/v1" href="/rest/overview/" link="REST reference">
+      Reference data, run status, candles and history. Stateless JSON over HTTPS.
+    </ProtocolCard>
+    <ProtocolCard glyph="⇄" title="WebSocket" transport="WSS" endpoint="wss  /ws" href="/websocket/connection/" link="WebSocket reference">
+      Streaming books, trades, marks and funding, plus order entry on the same socket.
+    </ProtocolCard>
+    <ProtocolCard glyph="FIX" title="FIX 4.4" transport="TLS" endpoint="tls  :9878" href="/fix/session/" link="FIX 4.4 reference">
+      Order entry and execution reports over TLS with your account's SenderCompID.
+    </ProtocolCard>
+    <ProtocolCard glyph="01" title="SBE" transport="TLS" endpoint="tls  :9879 OE · :9880 MD" href="/sbe/overview/" link="SBE reference">
+      Binary order entry over FIXP on :9879 and binary market data on :9880.
+    </ProtocolCard>
+  </div>
+</section>
+
+<section class="xx-band">
+  <div class="xx-band-grid">
+    <div class="xx-section">
+      <p class="overline">Connect your client</p>
+      <h2 id="endpoints">Every gateway, one token</h2>
+      <p class="section-lead">Create an API key in **Account > API Keys** on the web. The key is an Ed25519 signed token; the same token authenticates REST, WebSocket, FIX and SBE.</p>
+      <p><a href="/introduction/endpoints/">All hosts, ports and transports →</a></p>
+    </div>
+    <EndpointList
+      items={[
+        { protocol: 'FIX 4.4', url: 'xynthex.quantstratum.com:9878', transport: 'TLS' },
+        { protocol: 'SBE Order Entry', url: 'xynthex.quantstratum.com:9879', transport: 'TLS' },
+        { protocol: 'SBE Market Data', url: 'xynthex.quantstratum.com:9880', transport: 'TLS' },
+        { protocol: 'WebSocket', url: 'wss://xynthex.quantstratum.com/ws', transport: 'WSS' },
+        { protocol: 'REST', url: 'https://xynthex.quantstratum.com/api/v1', transport: 'HTTPS' },
+      ]}
+    />
+  </div>
+</section>
+
+<section class="xx-section">
+  <p class="overline">Start here</p>
+  <h2 id="start-here">Concepts every integration needs</h2>
+  <DocLinks
+    ids={[
+      'introduction/quick-start',
+      'concepts/authentication',
+      'concepts/precision',
+      'concepts/runs-and-sessions',
+      'concepts/rate-limits',
+      'concepts/errors',
+    ]}
+  />
+  <p class="xx-guides">Guides <a href="/guides/python/">Python →</a> <a href="/guides/javascript/">JavaScript →</a> <a href="/guides/curl/">curl →</a></p>
+</section>

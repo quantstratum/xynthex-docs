@@ -1,0 +1,40 @@
+---
+// Small ghost "Copy" button; copies `text` with the Clipboard API and says "Copied" for a moment.
+interface Props {
+	text: string;
+	label?: string;
+}
+const { text, label = 'Copy' } = Astro.props;
+---
+
+<button type="button" class="xx-copy" data-copy={text} data-pagefind-ignore aria-label={`${label}: ${text}`}>
+	<span class="idle">{label}</span><span class="done" aria-hidden="true">Copied</span>
+</button>
+
+<style>
+	.xx-copy {
+		flex-shrink: 0;
+		border: 0;
+		border-radius: 4px;
+		padding: 0.25rem 0.5rem;
+		background: transparent;
+		font: inherit;
+		font-family: var(--__sl-font);
+		font-size: 0.75rem;
+		line-height: 1rem;
+		color: var(--sl-color-gray-2);
+		cursor: pointer;
+	}
+	.xx-copy:hover {
+		color: var(--sl-color-white);
+		background: var(--xx-hover);
+	}
+	.done,
+	.xx-copy[data-copied] .idle {
+		display: none;
+	}
+	.xx-copy[data-copied] .done {
+		display: inline;
+		color: var(--sl-color-green-high);
+	}
+</style>

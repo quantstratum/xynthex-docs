@@ -1,4 +1,4 @@
-/* Xynthex's look: Geist, the violet accent and the terminal's dark canvas. */
+/* Xynthex docs: tokens, type and layout. Colours follow the terminal's Color collection (dark and light). */
 @font-face {
   font-family: 'Geist';
   src: url('../fonts/Geist-Variable.woff2') format('woff2');
@@ -11,45 +11,229 @@
   font-weight: 100 900;
   font-display: swap;
 }
+
 :root {
   --sl-font: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --sl-font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', monospace;
+
+  /* Layout */
+  --sl-nav-height: 3.5rem;
+  --sl-nav-pad-x: 1rem;
+  --sl-nav-pad-y: 0.625rem;
+  --sl-sidebar-width: 17rem;
+  --sl-sidebar-pad-x: 0.75rem;
+  --sl-content-width: 47.5rem;
+  --sl-content-pad-x: 1rem;
+  --sl-content-gap-y: 1.25rem;
+  --sl-menu-button-size: 2.25rem;
+  --sl-mobile-toc-height: 3.25rem;
+  --xx-toc-width: 13.75rem;
+
+  /* Type: docs/* text styles */
+  --sl-text-body: 0.9375rem;
+  --sl-text-body-sm: 0.8125rem;
+  --sl-text-code: 0.8125rem;
+  --sl-text-code-sm: 0.8125rem;
+  --sl-text-h1: 1.75rem;
+  --sl-text-h2: 1.25rem;
+  --sl-text-h3: 1.0625rem;
+  --sl-text-h4: 0.9375rem;
+  --sl-text-h5: 0.875rem;
+  --sl-line-height: 1.6;
+  --sl-line-height-headings: 1.36;
+  --xx-h1-lh: 2.125rem;
+  --xx-h2-lh: 1.75rem;
 }
-:root[data-theme='dark'] {
-  --sl-color-accent-low: #241d5c;
-  --sl-color-accent: #6e5cf6;
-  --sl-color-accent-high: #c9c1ff;
+
+@media (min-width: 50rem) {
+  :root {
+    --sl-nav-height: 3.75rem;
+    --sl-nav-pad-x: 1.5rem;
+    --sl-nav-pad-y: 0.75rem;
+    --sl-text-h1: 2.125rem;
+    --sl-text-h2: 1.375rem;
+    --sl-text-h3: 1.0625rem;
+    --sl-text-h4: 0.9375rem;
+    --xx-h1-lh: 2.625rem;
+    --xx-h2-lh: 1.875rem;
+    --sl-content-pad-x: 2.5rem;
+  }
+}
+@media (min-width: 72rem) {
+  :root {
+    --sl-content-pad-x: 3.5rem;
+    --sl-mobile-toc-height: 0rem;
+  }
+}
+
+/* Dark: bg/canvas, bg/panel, bg/elevated, bg/inset; border default, subtle, strong. */
+:root,
+:root[data-theme='dark'],
+::backdrop {
   --sl-color-white: #f5f6f8;
   --sl-color-gray-1: #e3e6eb;
   --sl-color-gray-2: #b3b9c4;
   --sl-color-gray-3: #858d9b;
   --sl-color-gray-4: #4a515d;
-  --sl-color-gray-5: #20252d;
+  --sl-color-gray-5: #2f353f;
   --sl-color-gray-6: #13161b;
+  --sl-color-gray-7: #13161b;
   --sl-color-black: #090a0d;
+
+  --xx-canvas: #090a0d;
+  --xx-panel: #0d0f13;
+  --xx-elevated: #13161b;
+  --xx-inset: #191d24;
+  --xx-hover: #1c2129;
+  --xx-strong: #2f353f;
+  --xx-hero-glow: 16%;
+
+  --sl-color-bg: var(--xx-canvas);
+  --sl-color-bg-nav: var(--xx-panel);
+  --sl-color-bg-sidebar: var(--xx-panel);
+  --sl-color-bg-inline-code: var(--xx-inset);
+  --sl-color-hairline: #20252d;
+  --sl-color-hairline-light: #191d24;
+  --sl-color-hairline-shade: #20252d;
+  --sl-color-backdrop-overlay: rgb(5 6 8 / 0.72);
+
+  --sl-color-accent: #6e5cf6;
+  --sl-color-accent-high: #b3a8ff;
+  --sl-color-accent-low: #211d45;
+  --sl-color-text-accent: #b3a8ff;
+  --sl-color-text-invert: #b3a8ff;
+
+  --sl-color-blue: #33c7e0;
+  --sl-color-blue-high: #7fdcec;
+  --sl-color-blue-low: color-mix(in srgb, #33c7e0 15%, transparent);
+  --sl-color-purple: #6e5cf6;
+  --sl-color-purple-high: #b3a8ff;
+  --sl-color-purple-low: color-mix(in srgb, #6e5cf6 16%, transparent);
+  --sl-color-orange: #f5b83d;
+  --sl-color-orange-high: #f5b83d;
+  --sl-color-orange-low: color-mix(in srgb, #f5b83d 14%, transparent);
+  --sl-color-red: #f4516c;
+  --sl-color-red-high: #ff8a93;
+  --sl-color-red-low: color-mix(in srgb, #f4516c 15%, transparent);
+  --sl-color-green: #22c38e;
+  --sl-color-green-high: #5fe0a8;
+  --sl-color-green-low: color-mix(in srgb, #22c38e 15%, transparent);
+
+  --xx-shadow-modal: 0 24px 64px rgb(0 0 0 / 0.5);
 }
-:root[data-theme='light'] {
-  --sl-color-accent-low: #e5e1ff;
-  --sl-color-accent: #5a46e8;
-  --sl-color-accent-high: #2a1f7a;
+
+/* Light: the Light mode of the same collection. Starlight reads --sl-color-white as text and
+   --sl-color-black as the page. Muted text is a step darker than the Figma value for AA contrast. */
+:root[data-theme='light'],
+[data-theme='light'] ::backdrop {
+  --sl-color-white: #0d0f13;
+  --sl-color-gray-1: #23272f;
+  --sl-color-gray-2: #474e5b;
+  --sl-color-gray-3: #636b78;
+  --sl-color-gray-4: #8a92a0;
+  --sl-color-gray-5: #b3b9c4;
+  --sl-color-gray-6: #f5f6f8;
+  --sl-color-gray-7: #f5f6f8;
+  --sl-color-black: #eceef2;
+
+  --xx-canvas: #eceef2;
+  --xx-panel: #ffffff;
+  --xx-elevated: #f5f6f8;
+  --xx-inset: #f5f6f8;
+  --xx-hover: #e9ebf0;
+  --xx-strong: #b3b9c4;
+  --xx-hero-glow: 10%;
+
+  --sl-color-bg: var(--xx-canvas);
+  --sl-color-bg-nav: var(--xx-panel);
+  --sl-color-bg-sidebar: var(--xx-panel);
+  --sl-color-bg-inline-code: var(--xx-inset);
+  --sl-color-hairline: #d7dbe2;
+  --sl-color-hairline-light: #e3e6eb;
+  --sl-color-hairline-shade: #d7dbe2;
+  --sl-color-backdrop-overlay: rgb(13 15 19 / 0.4);
+
+  --sl-color-accent: #5a47e0;
+  --sl-color-accent-high: #4636b8;
+  --sl-color-accent-low: #e6e2fc;
+  --sl-color-text-accent: #5a47e0;
+  --sl-color-text-invert: #4636b8;
+
+  --sl-color-blue: #0e8aa0;
+  --sl-color-blue-high: #0a6676;
+  --sl-color-blue-low: color-mix(in srgb, #0e8aa0 12%, transparent);
+  --sl-color-purple: #5a47e0;
+  --sl-color-purple-high: #4636b8;
+  --sl-color-purple-low: color-mix(in srgb, #5a47e0 10%, transparent);
+  --sl-color-orange: #b57f06;
+  --sl-color-orange-high: #7d5700;
+  --sl-color-orange-low: color-mix(in srgb, #b57f06 12%, transparent);
+  --sl-color-red: #cc2f4e;
+  --sl-color-red-high: #a8213d;
+  --sl-color-red-low: color-mix(in srgb, #cc2f4e 10%, transparent);
+  --sl-color-green: #0b8f63;
+  --sl-color-green-high: #076a49;
+  --sl-color-green-low: color-mix(in srgb, #0b8f63 12%, transparent);
+
+  --xx-shadow-modal: 0 24px 64px rgb(13 15 19 / 0.18);
 }
-.site-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-top: 3rem;
+
+/* Base text */
+body {
+  font-size: var(--sl-text-body);
+  line-height: var(--sl-line-height);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Splash pages are 1200 px wide; docs pages keep the 760 px column. */
+:root:not([data-has-sidebar])[data-theme] {
+  --sl-content-width: 75rem;
+}
+
+/* Two column layout: 760 px of content, then a 220 px table of contents. */
+@media (min-width: 72rem) {
+  [data-has-sidebar][data-has-toc] .main-pane {
+    width: min(
+      calc(var(--sl-content-width) + 2 * var(--sl-content-pad-x)),
+      calc(100% - var(--xx-toc-width) - 3rem)
+    );
+    flex-shrink: 0;
+  }
+  .right-sidebar-container {
+    width: auto;
+    flex: 1 1 auto;
+    min-width: calc(var(--xx-toc-width) + 3rem);
+  }
+  .right-sidebar {
+    width: calc(var(--xx-toc-width) + 2rem);
+    border-inline-start: 0;
+  }
+  .right-sidebar-panel {
+    padding: 2.5rem 0 2rem;
+  }
+  .right-sidebar-panel .sl-container {
+    width: var(--xx-toc-width);
+    max-width: var(--xx-toc-width);
+  }
+}
+
+/* Content panels: 40 px above the title, no rule between title and body. */
+.content-panel {
+  padding: 1.5rem var(--sl-content-pad-x) 2rem;
+}
+.content-panel + .content-panel {
+  border-top: 0;
   padding-top: 1.25rem;
-  border-top: 1px solid var(--sl-color-hairline);
-  color: var(--sl-color-gray-3);
-  font-size: var(--sl-text-sm);
 }
-.site-footer a {
-  color: var(--sl-color-accent-high);
+main > .content-panel:first-of-type {
+  padding-top: 1.5rem;
+  padding-bottom: 0;
 }
-.site-footer .maker {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
+@media (min-width: 50rem) {
+  main > .content-panel:first-of-type {
+    padding-top: 2.5rem;
+  }
+}
+[data-has-hero] main > .content-panel:first-of-type {
+  padding-bottom: 0;
 }

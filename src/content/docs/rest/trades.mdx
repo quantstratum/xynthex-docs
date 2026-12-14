@@ -2,12 +2,19 @@
 title: Trades
 description: GET /trades/{id}, the most recent trades of an instrument, newest first.
 sidebar:
+  badge:
+    text: GET
+    variant: success
   order: 6
 ---
 
-## GET /trades/{id}
+import Method from '../../../components/Method.astro';
+
+## GET /trades/\{id\}
 
 The most recent trades of one instrument kept in your feed's view, newest first. The view keeps the last 1,000 trades per instrument. For older history use [candles](/rest/candles/).
+
+<Method get="/api/v1/trades/{id}" />
 
 ```http
 GET /api/v1/trades/42?limit=100

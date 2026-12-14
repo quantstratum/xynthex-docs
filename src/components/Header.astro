@@ -1,0 +1,79 @@
+---
+// Brand on the left, Pagefind search in the middle (max 440 px), links, GitHub and the theme on the right.
+// No run status pill: GET /api/v1/status only allows the exchange's own origin (CORS), so the docs cannot read it.
+import Search from '@astrojs/starlight/components/Search.astro';
+import SiteTitle from './SiteTitle.astro';
+import SocialIcons from '@astrojs/starlight/components/SocialIcons.astro';
+import ThemeSelect from '@astrojs/starlight/components/ThemeSelect.astro';
+---
+
+<div class="header xh">
+	<div class="title-wrapper"><SiteTitle /></div>
+	<div class="search-wrapper print:hidden"><Search /></div>
+	<div class="sl-hidden md:sl-flex print:hidden right-group">
+		<nav class="links" aria-label="Site">
+			<a href="https://xynthex.quantstratum.com" rel="noopener">Exchange <span aria-hidden="true">↗</span></a>
+			<a href="/introduction/changelog/">Changelog</a>
+		</nav>
+		<div class="social-icons"><SocialIcons /></div>
+		<ThemeSelect />
+	</div>
+</div>
+
+<style>
+	.xh {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		height: 100%;
+	}
+	.title-wrapper {
+		display: flex;
+		min-width: 0;
+		overflow: clip;
+		padding: 0.25rem;
+		margin: -0.25rem;
+	}
+	.search-wrapper {
+		display: flex;
+		margin-inline-start: auto;
+	}
+	.right-group {
+		align-items: center;
+		gap: 1.5rem;
+	}
+	.links {
+		display: flex;
+		gap: 1.25rem;
+	}
+	.links a {
+		font-size: 0.875rem;
+		color: var(--sl-color-gray-1);
+		text-decoration: none;
+		white-space: nowrap;
+	}
+	.links a:hover {
+		color: var(--sl-color-white);
+	}
+	.social-icons {
+		display: flex;
+		align-items: center;
+		gap: 1rem;
+		padding-inline-start: 1.5rem;
+		border-inline-start: 1px solid var(--sl-color-hairline);
+	}
+	@media (min-width: 50rem) {
+		.xh {
+			display: grid;
+			grid-template-columns: minmax(auto, 21rem) minmax(0, 27.5rem) 1fr;
+			gap: 1.5rem;
+		}
+		.search-wrapper {
+			margin-inline-start: 0;
+		}
+		.right-group {
+			justify-self: end;
+		}
+	}
+</style>

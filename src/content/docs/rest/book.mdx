@@ -2,12 +2,19 @@
 title: Order book
 description: GET /book/{id}, a full depth order book snapshot at a release boundary.
 sidebar:
+  badge:
+    text: GET
+    variant: success
   order: 5
 ---
 
-## GET /book/{id}
+import Method from '../../../components/Method.astro';
+
+## GET /book/\{id\}
 
 The full depth book of one instrument, every level in one answer, at the last release of your feed. Levels are aggregated by price; the venue publishes no per order data.
+
+<Method get="/api/v1/book/{id}" />
 
 ```http
 GET /api/v1/book/42

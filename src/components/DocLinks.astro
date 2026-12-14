@@ -1,0 +1,37 @@
+---
+// Link cards to docs pages; title and description come from each page's frontmatter, so they stay in sync
+// and a removed page fails the build instead of leaving a dead link.
+import { getEntry } from 'astro:content';
+import { LinkCard } from '@astrojs/starlight/components';
+
+interface Props {
+	ids: string[];
+}
+const entries = await Promise.all(
+	Astro.props.ids.map(async (id) => {
+		const entry = await getEntry('docs', id);
+		if (!entry) throw new Error(`DocLinks: no docs page "${id}"`);
+		return entry;
+	})
+);
+---
+
+<div class="xx-doclinks">
+	{entries.map((e) => <LinkCard title={e.data.title} description={e.data.description} href={`/${e.id}/`} />)}
+</div>
+
+<style>
+	.xx-doclinks {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+		gap: 1rem;
+	}
+	@media (min-width: 56rem) {
+		.xx-doclinks {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+	}
+	.xx-doclinks > :global(*) {
+		margin: 0 !important;
+	}
+</style>

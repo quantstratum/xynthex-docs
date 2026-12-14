@@ -2,14 +2,21 @@
 title: Account
 description: GET /triggers and GET /equity, the open trigger orders and the equity curve of the token's account.
 sidebar:
+  badge:
+    text: GET
+    variant: success
   order: 8
 ---
+
+import Method from '../../../components/Method.astro';
 
 Two read-only paths answer for the account the token belongs to. They need a token bound to a trading account (an API key or the web app's session token); there is no account parameter. Orders, positions, fills and collateral are streamed on the WebSocket [account view](/websocket/account/) and as [order entry reports](/websocket/order-entry/#reports); REST has no order entry.
 
 ## GET /triggers
 
 The open trigger orders (stop and take profit orders) of the account's sessions, as the venue holds them now, in trigger id order.
+
+<Method get="/api/v1/triggers" />
 
 ```http
 GET /api/v1/triggers
@@ -79,6 +86,8 @@ Authorization: Bearer <token>
 ## GET /equity
 
 The account's equity curve since the run started, oldest first, one point per simulated second (the last collateral view of that second). Past 3,600 points the curve is thinned, keeping every other point plus the first and the last.
+
+<Method get="/api/v1/equity" />
 
 ```http
 GET /api/v1/equity

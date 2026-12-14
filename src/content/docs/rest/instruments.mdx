@@ -2,8 +2,13 @@
 title: Instruments
 description: GET /instruments and GET /instruments/{id}, the instrument definitions of your feed.
 sidebar:
+  badge:
+    text: GET
+    variant: success
   order: 3
 ---
+
+import Method from '../../../components/Method.astro';
 
 Instrument definitions carry everything needed to price, size and validate an order: tick, lot, quantity bounds, expiry and status. The same object streams on the WebSocket as [`instrumentDefinition`](/websocket/market-data/#instrumentdefinition).
 
@@ -12,6 +17,8 @@ Expired instruments stay in the list with status `Expired` for the rest of the r
 ## GET /instruments
 
 Every instrument of your feed, in id order.
+
+<Method get="/api/v1/instruments" />
 
 ```http
 GET /api/v1/instruments?status=active
@@ -118,9 +125,11 @@ Definition object:
 | 503 | `Unsupported:history` | `status=all` and the history store is unavailable. |
 | 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded`, `Unsupported:feed` | The feed's view is not available. |
 
-## GET /instruments/{id}
+## GET /instruments/\{id\}
 
 One instrument definition.
+
+<Method get="/api/v1/instruments/{id}" />
 
 ```http
 GET /api/v1/instruments/42

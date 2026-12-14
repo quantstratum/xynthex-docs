@@ -2,12 +2,19 @@
 title: Candles and history
 description: GET /candles/{symbol or id} and GET /index, OHLCV history of instruments and of the XYZ index.
 sidebar:
+  badge:
+    text: GET
+    variant: success
   order: 7
 ---
 
+import Method from '../../../components/Method.astro';
+
 Candles are built from the released trades of your feed: one second bars kept by the server for the current run, completed with the persistent history store for earlier runs. Coarser timeframes are folded from the one second bars per answer. Prices are integer ticks and quantities integer lots, so every figure is exact.
 
-## GET /candles/{key}
+## GET /candles/\{key\}
+
+<Method get="/api/v1/candles/{key}" />
 
 ```http
 GET /api/v1/candles/XYZ-USDC?tf=1m&limit=500
@@ -134,6 +141,8 @@ The server keeps 7,200 seconds of one second bars per instrument for the current
 ## GET /index
 
 Candles of the XYZ index from the history store, up to the latest index value your feed has released (whole buckets only).
+
+<Method get="/api/v1/index" />
 
 ```http
 GET /api/v1/index?tf=1h&limit=48

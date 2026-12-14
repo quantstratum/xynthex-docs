@@ -2,14 +2,21 @@
 title: Reference data
 description: GET /reference, GET /marks and GET /funding/{id}, the index, forwards, fixings, settlements, marks, open interest and funding.
 sidebar:
+  badge:
+    text: GET
+    variant: success
   order: 4
 ---
+
+import Method from '../../../components/Method.astro';
 
 Reference values are published by the venue, not traded: the XYZ index, option forwards, settlement fixings and settlement prices, plus per instrument marks, open interest and perpetual funding. All published values are [decimal strings](/rest/overview/#data-types), sent exactly as published; use them as received.
 
 ## GET /reference
 
 The index, the forward of each live option expiry, the fixings of open settlement windows, and the settlement price of every settled expiry.
+
+<Method get="/api/v1/reference" />
 
 ```http
 GET /api/v1/reference
@@ -82,6 +89,8 @@ Authorization: Bearer <token>
 
 The last mark of every instrument that has one.
 
+<Method get="/api/v1/marks" />
+
 ```http
 GET /api/v1/marks
 Authorization: Bearer <token>
@@ -123,9 +132,11 @@ Authorization: Bearer <token>
 
 As [`GET /reference`](#errors).
 
-## GET /funding/{id}
+## GET /funding/\{id\}
 
 The last funding record of a perpetual.
+
+<Method get="/api/v1/funding/{id}" />
 
 ```http
 GET /api/v1/funding/43

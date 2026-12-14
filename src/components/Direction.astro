@@ -1,0 +1,43 @@
+---
+// Direction badge for WebSocket, FIX and SBE messages: CLIENT → SERVER, SERVER → CLIENT, BOTH WAYS.
+interface Props {
+	to: 'server' | 'client' | 'both';
+}
+const { to } = Astro.props;
+const labels = {
+	server: 'CLIENT → SERVER',
+	client: 'SERVER → CLIENT',
+	both: 'BOTH WAYS',
+} as const;
+---
+
+<span class={`xx-dir xx-dir--${to} not-content`}>{labels[to]}</span>
+
+<style>
+	.xx-dir {
+		display: inline-block;
+		border-radius: 4px;
+		padding: 0.125rem 0.5rem;
+		font-family: var(--__sl-font-mono);
+		font-size: 0.6875rem;
+		font-weight: 600;
+		line-height: 1rem;
+		letter-spacing: 0.02em;
+		vertical-align: middle;
+	}
+	.xx-dir--server {
+		background-color: var(--sl-color-accent-low);
+		color: var(--sl-color-accent-high);
+	}
+	.xx-dir--client {
+		background-color: var(--sl-color-blue-low);
+		color: var(--sl-color-blue);
+	}
+	:root[data-theme='light'] .xx-dir--client {
+		color: var(--sl-color-blue-high);
+	}
+	.xx-dir--both {
+		background-color: var(--xx-hover);
+		color: var(--sl-color-gray-2);
+	}
+</style>

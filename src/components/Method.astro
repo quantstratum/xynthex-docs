@@ -1,0 +1,79 @@
+---
+// Endpoint card: method badge, host and path, Copy. One per line under the lead of an endpoint section:
+// <Method get="/api/v1/status" />. Exactly one of get, post, put, delete.
+import CopyButton from './CopyButton.astro';
+
+interface Props {
+	get?: string;
+	post?: string;
+	put?: string;
+	delete?: string;
+	host?: string;
+}
+
+const { host = 'https://xynthex.quantstratum.com', ...methods } = Astro.props;
+const given = (['get', 'post', 'put', 'delete'] as const).filter((m) => typeof methods[m] === 'string');
+if (given.length !== 1) throw new Error(`<Method> takes exactly one of get, post, put or delete; got ${given.length}`);
+const method = given[0];
+const path = methods[method] as string;
+---
+
+<div class="xx-method not-content" data-method={method}>
+	<span class={`xx-verb xx-verb--${method}`}>{method.toUpperCase()}</span>{' '}
+	<code class="url"><span class="host">{host}</span><span class="path">{path}</span></code>
+	<CopyButton text={host + path} />
+</div>
+
+<style>
+	.xx-method {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 0.75rem;
+		border: 1px solid var(--sl-color-hairline);
+		border-radius: 6px;
+		background: var(--sl-color-bg-nav);
+		padding: 0.5rem 0.5rem 0.5rem 0.75rem;
+	}
+	.url {
+		display: flex;
+		flex-wrap: wrap;
+		min-width: 0;
+		font-family: var(--__sl-font-mono);
+		font-size: 0.8125rem;
+		font-weight: 500;
+		line-height: 1.25rem;
+		overflow-wrap: anywhere;
+	}
+	.host {
+		color: var(--sl-color-gray-3);
+	}
+	.path {
+		color: var(--sl-color-white);
+	}
+	@media (max-width: 50rem) {
+		.xx-method {
+			grid-template-columns: auto minmax(0, 1fr) auto;
+			grid-template-areas: 'verb path copy' 'host host host';
+			row-gap: 0.5rem;
+			padding: 0.75rem;
+		}
+		.url {
+			display: contents;
+		}
+		.xx-verb {
+			grid-area: verb;
+		}
+		.path {
+			grid-area: path;
+			font-size: 0.875rem;
+		}
+		.host {
+			grid-area: host;
+			font-size: 0.75rem;
+		}
+		.xx-method > :global(.xx-copy) {
+			grid-area: copy;
+		}
+	}
+</style>
