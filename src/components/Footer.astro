@@ -1,0 +1,15 @@
+---
+import Default from '@astrojs/starlight/components/Footer.astro';
+import { Image } from 'astro:assets';
+import logo from '../assets/quantstratum.png';
+---
+
+<Default><slot /></Default>
+<footer class="site-footer">
+  <span class="maker">
+    <Image src={logo} alt="" width={20} height={20} />
+    Built by <strong>QuantStratum</strong> ·
+    <a href="https://quantstratum.com" target="_blank" rel="noopener noreferrer">quantstratum.com ↗</a>
+  </span>
+  <span>© 2026 QuantStratum · MIT licensed</span>
+</footer>

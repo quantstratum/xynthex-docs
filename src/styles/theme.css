@@ -1,0 +1,55 @@
+/* Xynthex's look: Geist, the violet accent and the terminal's dark canvas. */
+@font-face {
+  font-family: 'Geist';
+  src: url('../fonts/Geist-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('../fonts/GeistMono-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+:root {
+  --sl-font: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --sl-font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', monospace;
+}
+:root[data-theme='dark'] {
+  --sl-color-accent-low: #241d5c;
+  --sl-color-accent: #6e5cf6;
+  --sl-color-accent-high: #c9c1ff;
+  --sl-color-white: #f5f6f8;
+  --sl-color-gray-1: #e3e6eb;
+  --sl-color-gray-2: #b3b9c4;
+  --sl-color-gray-3: #858d9b;
+  --sl-color-gray-4: #4a515d;
+  --sl-color-gray-5: #20252d;
+  --sl-color-gray-6: #13161b;
+  --sl-color-black: #090a0d;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #e5e1ff;
+  --sl-color-accent: #5a46e8;
+  --sl-color-accent-high: #2a1f7a;
+}
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 3rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--sl-color-hairline);
+  color: var(--sl-color-gray-3);
+  font-size: var(--sl-text-sm);
+}
+.site-footer a {
+  color: var(--sl-color-accent-high);
+}
+.site-footer .maker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}

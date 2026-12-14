@@ -1,0 +1,32 @@
+---
+title: Xynthex API documentation
+description: REST, WebSocket, FIX 4.4 and SBE APIs of Xynthex, the deterministic exchange by QuantStratum.
+template: splash
+hero:
+  tagline: One account token for every protocol. REST and WebSocket for market data and order entry, FIX 4.4 and SBE for low latency trading, on a deterministic venue with 647 order books on XYZ.
+  actions:
+    - text: Quick start
+      link: /introduction/quick-start/
+      icon: right-arrow
+    - text: Open the exchange
+      link: https://xynthex.quantstratum.com
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid>
+  <Card title="REST API" icon="seti:json">
+    Reference data, status, candles and history over HTTPS. [Read the REST reference](/rest/overview/).
+  </Card>
+  <Card title="WebSocket API" icon="random">
+    Streaming books, trades, marks and funding, and order entry on one socket. [Connect](/websocket/connection/).
+  </Card>
+  <Card title="FIX 4.4" icon="setting">
+    Order entry over TLS with your account's SenderCompID. [FIX session](/fix/session/).
+  </Card>
+  <Card title="SBE" icon="rocket">
+    Binary order entry (FIXP) and market data. [SBE overview](/sbe/overview/).
+  </Card>
+</CardGrid>
