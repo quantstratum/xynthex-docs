@@ -1,266 +1,188 @@
 ---
 title: "Python"
-description: "A complete Python client for the WebSocket API: authentication, symbol resolution, a sequenced order book, the account view, quoting with replace, and reconnection across runs."
+description: "Official async Python client (xynthex) for Xynthex: installation from PyPI and examples for REST, WebSocket, FIX 4.4, SBE Market Data and SBE Order Entry."
 sidebar:
-  order: 1
+  order: 3
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-This guide builds a small market maker in Python on the [WebSocket API](/websocket/connection/). It keeps one passive bid of 1 lot on `XYZ-PERP`, 50 ticks below the best bid, replaces it when the market moves by 20 ticks or more, prints fills and balances, and reconnects to each new run.
+[`xynthex`](https://pypi.org/project/xynthex/) ([`xynthex-py`](https://github.com/quantstratum/xynthex-py)) is the official strictly typed async Python client for Xynthex, published on PyPI. It covers all five TLS gateways using exact `int`, `Decimal` and `Dec128` arithmetic with zero binary float usage, depending only on `httpx` and `websockets` (FIX 4.4, FIXP and SBE run on the Python standard library).
 
 <Aside type="caution">
-The program places real orders on the public venue with your account's simulated balances. Read it before running it.
+The WebSocket, FIX 4.4 and SBE Order Entry examples below place orders on the public venue using your account's simulated balances. Read them before running.
 </Aside>
 
-## Requirements
+## Installation
 
-- Python 3.10 or later
-- `websockets` 12 or later
-- An API key (see [Quick start](/introduction/quick-start/))
+Requires Python `3.13` or later.
 
 ~~~bash
-python -m venv .venv && . .venv/bin/activate
-pip install websockets
+# With pip
+pip install xynthex
+
+# Or with uv
+uv add xynthex
+~~~
+
+Export your API key before running the examples:
+
+~~~bash
 export XYNTHEX_TOKEN='paste-the-token-here'
 ~~~
 
-## The program
+## REST API
 
-~~~python title="xynthex_bot.py"
-"""Xynthex market maker example: one passive bid on XYZ-PERP, kept near the book.
-
-Requires Python 3.10+ and websockets 12+:  pip install websockets
-Run:  XYNTHEX_TOKEN=... python xynthex_bot.py
-"""
+~~~python title="rest_example.py"
 import asyncio
-import json
 import os
-import random
+from xynthex import RestClient
+
+
+async def main() -> None:
+    token = os.environ["XYNTHEX_TOKEN"]
+    async with RestClient(token=token) as client:
+        config = await client.auth_config()
+        status = await client.status()
+        instruments = await client.instruments(status="active")
+        first_id = int(instruments["instruments"][0]["instrument"])
+        book = await client.book(first_id)
+        print(config.fix_endpoint, status["phase"], len(book["book"]["bids"]))
+
+
+asyncio.run(main())
+~~~
+
+## WebSocket (market data and order entry)
+
+~~~python title="ws_example.py"
+import asyncio
+import os
+from xynthex import WsClient
+
+
+async def main() -> None:
+    token = os.environ["XYNTHEX_TOKEN"]
+    async with WsClient(token=token) as ws:
+        welcome = await ws.connect()
+        print("connected:", welcome["type"])
+
+        await ws.subscribe(req_id=1, scope="instruments", instruments=[1])
+        await ws.open_session(req_id=2, cod="accountDefault")
+        await ws.new_order(
+            req_id=10,
+            cl_ord_id=1001,
+            instrument=1,
+            side="buy",
+            qty=5,
+            ord_type="limit",
+            price=10000,
+            tif="gtc",
+        )
+
+        async for msg in ws:
+            print(msg["type"])
+            break
+
+
+asyncio.run(main())
+~~~
+
+## FIX 4.4 order entry
+
+~~~python title="fix_example.py"
+import asyncio
+import os
 from decimal import Decimal
-
-import websockets
-
-URL = "wss://xynthex.quantstratum.com/ws"
-TOKEN = os.environ["XYNTHEX_TOKEN"]
-SYMBOL = os.environ.get("XYNTHEX_SYMBOL", "XYZ-PERP")
-OFFSET = 50     # quote this many ticks below the best bid
-TOLERANCE = 20  # replace when the target moved by at least this many ticks
-QTY = 1         # lots
+from xynthex import FixClient
 
 
-class RunEnded(Exception):
-    pass
+async def main() -> None:
+    token = os.environ["XYNTHEX_TOKEN"]
+    account_id = 42  # replace with your numeric account id
+
+    async with FixClient(account_id=account_id, token=token) as fix:
+        logon_ack = await fix.logon(heartbeat_int=30, cancel_on_disconnect=True)
+        print("logon:", logon_ack.raw.msg_type, "cash_decimals:", logon_ack.cash_decimals)
+
+        await fix.new_order_single(
+            cl_ord_id=1001,
+            symbol="XYZ-USDC",
+            side="1",
+            order_qty=10,
+            ord_type="2",
+            price=Decimal("100.00"),
+            time_in_force="1",
+        )
+        report = await fix.read_parsed_message()
+        print("report:", report)
+        await fix.logout(text="done")
 
 
-class Bot:
-    def __init__(self, ws):
-        self.ws = ws
-        self.next_id = 0
-        self.inst = None
-        self.tick = None
-        self.seq = None            # instSeq of the book we hold; None while syncing
-        self.bids, self.asks = {}, {}
-        self.session = None
-        self.order = None          # {"orderId", "clOrdId", "price"} of our live order
-        self.pending = None        # reqId of the request in flight
-        self.cooldown = 0.0
-
-    def nid(self):
-        self.next_id += 1
-        return self.next_id
-
-    async def send(self, **m):
-        await self.ws.send(json.dumps(m))
-
-    async def recv(self):
-        m = json.loads(await self.ws.recv())
-        if m["type"] == "runEnded":
-            raise RunEnded()
-        return m
-
-    async def start(self):
-        await self.send(type="hello", protocol=1, token=TOKEN)
-        welcome = await self.recv()
-        if welcome["type"] != "welcome":
-            raise RuntimeError(welcome)
-        print(f"run {welcome['runId']} account {welcome['account']}")
-
-        # Resolve the symbol for this run.
-        await self.send(type="subscribe", id=self.nid(), scope="definitions")
-        while True:
-            m = await self.recv()
-            if m["type"] == "instrumentDefinition" and m["symbol"] == SYMBOL:
-                self.inst, self.tick = m["instrument"], Decimal(m["tick"])
-            elif m["type"] == "definitionsEnd":
-                break
-        if self.inst is None:
-            raise RuntimeError(f"{SYMBOL} is not listed in this run")
-
-        await self.subscribe_book()
-        await self.send(type="subscribe", id=self.nid(), scope="account")
-        await self.send(type="openSession", id=self.nid(), cod="on")
-
-    async def subscribe_book(self):
-        self.seq = None
-        await self.send(type="subscribe", id=self.nid(), scope="instruments",
-                        instruments=[self.inst])
-
-    def usdc(self, ticks):
-        return ticks * self.tick
-
-    async def on_market(self, m):
-        if m.get("instrument") != self.inst or "instSeq" not in m:
-            return
-        seq = int(m["instSeq"])
-        if m["type"] == "bookSnapshot":
-            if m["part"] == 0:
-                self.bids, self.asks = {}, {}
-            self.apply(m["levels"])
-            if m["lastPart"]:
-                self.seq = seq
-            return
-        if self.seq is None or seq <= self.seq:
-            return                         # syncing, or a duplicate
-        if seq != self.seq + 1:
-            print("gap: resubscribing")
-            await self.subscribe_book()
-            return
-        self.seq = seq
-        if m["type"] == "bookDelta":
-            self.apply(m["levels"])
-        elif m["type"] == "trade":
-            print(f"trade {m['qty']} @ {self.usdc(int(m['price']))} taker {m['takerSide']}")
-
-    def apply(self, levels):
-        for lvl in levels:
-            book = self.bids if lvl["side"] == "bid" else self.asks
-            price, qty = int(lvl["price"]), int(lvl["qty"])
-            if qty == 0:
-                book.pop(price, None)
-            else:
-                book[price] = qty
-
-    async def on_order(self, m):
-        t = m["type"]
-        if t == "sessionInfo":
-            self.session = m["session"]
-            print(f"session {self.session} open")
-        elif t in ("orderAccepted", "orderReplaced") and m["reqRef"] == self.pending:
-            self.pending = None
-            self.order = {"orderId": m["orderId"], "clOrdId": m["clOrdId"],
-                          "price": int(m.get("limit", m.get("price")))}
-            print(f"{t}: bid {QTY} @ {self.usdc(self.order['price'])}")
-        elif t in ("orderRejected", "replaceRejected", "edgeReject"):
-            print(f"{t}: {m['reason']} {m.get('text', '')}")
-            self.pending = None
-            self.cooldown = asyncio.get_running_loop().time() + 5
-        elif t == "fill":
-            fee = Decimal(m["fee"]) / 10**6 if "fee" in m else "?"
-            print(f"fill {m['side']} {m['qty']} @ {self.usdc(int(m['price']))} fee {fee} USDC")
-        elif t == "orderDone" and self.order and m["orderId"] == self.order["orderId"]:
-            print(f"order done: {m['terminal']} {m['cancelReason']}")
-            self.order = None
-        elif t == "collateral":
-            print(f"equity {Decimal(m['equity']) / 10**6} USDC, im {Decimal(m['im']) / 10**6}")
-        elif t == "position":
-            print(f"position {m['instrument']}: {m['lots']} lots")
-        elif t == "error":
-            print(f"error: {m}")
-            if m["reason"] in ("UnknownAccount", "SessionLimit", "NotExternal"):
-                raise RuntimeError(m["reason"])
-
-    async def quote(self):
-        if self.session is None or self.seq is None or self.pending or not self.bids:
-            return
-        if asyncio.get_running_loop().time() < self.cooldown:
-            return
-        target = max(self.bids) - OFFSET
-        if target <= 0:
-            return
-        req = str(self.nid())
-        if self.order is None:
-            self.pending = req
-            await self.send(type="newOrder", reqId=req, clOrdId=req, instrument=self.inst,
-                            side="buy", qty=str(QTY), ordType="limit", price=str(target),
-                            tif="gtc")
-        elif abs(self.order["price"] - target) >= TOLERANCE:
-            self.pending = req
-            await self.send(type="replaceOrder", reqId=req, by="orderId",
-                            orderId=self.order["orderId"], clOrdId="0",
-                            price=str(target), qty=str(QTY))
-
-    async def run(self):
-        await self.start()
-        while True:
-            m = await self.recv()
-            if m["type"] in ("bookSnapshot", "bookDelta", "trade", "mark", "fundingRate"):
-                await self.on_market(m)
-            else:
-                await self.on_order(m)
-            await self.quote()
-
-
-async def main():
-    backoff = 1
-    while True:
-        try:
-            async with websockets.connect(URL, max_size=2**24) as ws:
-                await Bot(ws).run()
-        except RunEnded:
-            print("run ended: reconnecting to the next run")
-            backoff = 1
-        except (OSError, websockets.ConnectionClosed, RuntimeError) as e:
-            print(f"disconnected: {e!r}")
-        await asyncio.sleep(backoff + random.random())
-        backoff = min(backoff * 2, 30)
-
-
-if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except KeyboardInterrupt:
-        pass
+asyncio.run(main())
 ~~~
 
-~~~bash
-python xynthex_bot.py
+## SBE Market Data
+
+~~~python title="sbe_md_example.py"
+import asyncio
+import os
+from xynthex import MdScope, SbeMdClient
+
+
+async def main() -> None:
+    token = os.environ["XYNTHEX_TOKEN"]
+    async with SbeMdClient(token=token) as md:
+        ack = await md.connect()
+        print("feed:", ack.feed, "xyz_quantum:", ack.xyz_quantum.to_decimal())
+
+        await md.subscribe(request_id=1, scope=MdScope.INSTRUMENTS, instruments=[1])
+        async for msg in md:
+            print(type(msg).__name__, msg)
+            break
+
+
+asyncio.run(main())
 ~~~
 
-## How it works
+## SBE Order Entry (FIXP)
 
-### Connection and authentication
+~~~python title="sbe_oe_example.py"
+import asyncio
+import os
+from xynthex import CodMode, OrdType, SbeOeClient, Side, Tif
 
-`websockets.connect` opens `wss://xynthex.quantstratum.com/ws`; the first frame is `hello` with the token, answered by `welcome`. The library answers the server's WebSocket pings automatically, which keeps the order session alive (see [heartbeats](/concepts/runs-and-sessions/#heartbeats-and-liveness)). See [Authentication](/concepts/authentication/#websocket).
 
-### Symbols, not ids
+async def main() -> None:
+    token = os.environ["XYNTHEX_TOKEN"]
+    account_id = 42  # replace with your numeric account id
 
-Instrument ids change from run to run. `start()` subscribes to `definitions` and reads `instrumentDefinition` frames until `definitionsEnd` to find the id and tick of `XYZ-PERP` in this run. See [Instruments](/concepts/instruments/#instrument-ids-are-per-run).
+    async with SbeOeClient(
+        account_id=account_id,
+        token=token,
+        cod=CodMode.ACCOUNT_DEFAULT,
+    ) as oe:
+        ack = await oe.connect()
+        print("established next_seq_no:", ack.next_seq_no)
 
-### A sequenced book
+        await oe.new_order(
+            cl_ord_id=1001,
+            instrument=1,
+            side=Side.BUY,
+            qty=10,
+            ord_type=OrdType.LIMIT,
+            price=10000,
+            tif=Tif.GTC,
+        )
+        msg = await oe.read_message()
+        print(type(msg).__name__, msg)
+        await oe.terminate(reason="done")
 
-`subscribe_book()` subscribes to the instrument. The server answers `subscribed`, the definition, then a `bookSnapshot` in one or more parts (the book is complete at `lastPart`), then live `bookDelta`, `trade`, `mark` and `fundingRate` frames. Each carries `instSeq`:
 
-- equal to the held sequence plus one: apply it;
-- at or below the held sequence: a duplicate, drop it;
-- above that: a gap; subscribe again for a fresh snapshot.
+asyncio.run(main())
+~~~
 
-A delta level carries the resulting quantity at that price; `"0"` removes the level. Prices are integer ticks and quantities integer lots; Python `int` holds them exactly. See [Precision](/concepts/precision/).
+## Links
 
-### Account view and order session
-
-`subscribe` with `scope: "account"` streams `accountSnapshot`, then `collateral`, `position` and order updates. `openSession` with `cod: "on"` opens the order session; when the connection drops, the venue cancels the session's orders.
-
-### Quoting
-
-`quote()` runs after every frame. With no live order it sends `newOrder`; when the target moved by `TOLERANCE` ticks or more it sends `replaceOrder` by `orderId`. Only one request is in flight at a time (`pending`), matched to its answer by `reqRef`. Each `clOrdId` is new, as the venue requires for the whole run. Rejects start a 5 second cooldown. See [Orders](/concepts/orders/).
-
-### Runs
-
-When the run ends the server sends `runEnded` and closes the connection. The program reconnects with exponential backoff and starts over: a new run has new ids, an empty book and no orders. If `openSession` is refused with `UnknownAccount`, the account has not been opened in the new run yet; the program retries with backoff (sign in to the web application to open it). See [Runs and sessions](/concepts/runs-and-sessions/).
-
-## Next steps
-
-- Add the ask side, using `self.asks`.
-- Protect a position with a reduce only stop: see [trigger orders](/concepts/orders/#trigger-orders).
-- Recover missed reports after a reconnect within a run with `reportReplayRequest`.
+- PyPI package: [pypi.org/project/xynthex](https://pypi.org/project/xynthex/)
+- Repository: [github.com/quantstratum/xynthex-py](https://github.com/quantstratum/xynthex-py)

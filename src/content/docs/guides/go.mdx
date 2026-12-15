@@ -1,0 +1,294 @@
+---
+title: "Go"
+description: "Official Go client (xynthex-go) for Xynthex: installation via go get and examples for REST, WebSocket, FIX 4.4, SBE Market Data and SBE Order Entry."
+sidebar:
+  order: 4
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+[`xynthex-go`](https://github.com/quantstratum/xynthex-go) is the official Go client library for Xynthex, indexed on [pkg.go.dev](https://pkg.go.dev/github.com/quantstratum/xynthex-go). Four of its five packages (`types`, `rest`, `fix`, `sbe`) use only the Go standard library; `ws` adds `github.com/coder/websocket`. All prices, quantities and balances use exact integer and decimal primitives (`types.U64`, `types.I64`, `types.Uint128`, `types.Int128`, `types.Dec128`).
+
+<Aside type="caution">
+The WebSocket, FIX 4.4 and SBE Order Entry examples below place orders on the public venue using your account's simulated balances. Read them before running.
+</Aside>
+
+## Installation
+
+Requires Go `1.27` or later.
+
+~~~bash
+go get github.com/quantstratum/xynthex-go@v0.1.0
+~~~
+
+Export your API key before running the examples:
+
+~~~bash
+export XYNTHEX_TOKEN='paste-the-token-here'
+~~~
+
+## REST API
+
+~~~go title="rest_example.go"
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"time"
+
+	"github.com/quantstratum/xynthex-go/rest"
+)
+
+func main() {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	client := rest.NewClient(rest.WithToken(os.Getenv("XYNTHEX_TOKEN")))
+
+	cfg, err := client.AuthConfig(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("api=%s fix=%s sbe-oe=%s sbe-md=%s\n",
+		cfg.APIOrigin, cfg.FIXEndpoint, cfg.SBEOEEndpoint, cfg.SBEMDEndpoint)
+
+	status, err := client.Status(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("run=%s phase=%s sealed=%v\n", status.RunID, status.Phase, status.Sealed)
+
+	instruments, err := client.Instruments(ctx, "active")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("active instruments: %d\n", len(instruments.Instruments))
+}
+~~~
+
+## WebSocket (market data and order entry)
+
+~~~go title="ws_example.go"
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"time"
+
+	"github.com/quantstratum/xynthex-go/types"
+	"github.com/quantstratum/xynthex-go/ws"
+)
+
+func main() {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	client, welcome, err := ws.Dial(ctx, ws.DialOptions{
+		Token: os.Getenv("XYNTHEX_TOKEN"),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer client.Close()
+	fmt.Printf("connected feed=%d cashDecimals=%d\n", welcome.Feed, welcome.CashDecimals)
+
+	if err := client.Subscribe(ctx, 1, types.SubScopeInstruments.WSString(), []uint32{1}); err != nil {
+		log.Fatal(err)
+	}
+	if err := client.OpenSession(ctx, 2, types.CodOn); err != nil {
+		log.Fatal(err)
+	}
+	if err := client.NewOrder(ctx, ws.NewOrderReq{
+		ReqID:      1,
+		ClOrdID:    1001,
+		Instrument: 1,
+		Side:       types.SideBuy.WSString(),
+		Qty:        10,
+		OrdType:    types.OrdTypeLimit.WSString(),
+		Price:      types.Uint128FromUint64(10000),
+		Tif:        types.TifGTC.WSString(),
+	}); err != nil {
+		log.Fatal(err)
+	}
+
+	msg, err := client.ReadMessage(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("received ws message type=%s\n", msg.MessageType())
+}
+~~~
+
+## FIX 4.4 order entry
+
+~~~go title="fix_example.go"
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"time"
+
+	"github.com/quantstratum/xynthex-go/fix"
+	"github.com/quantstratum/xynthex-go/types"
+)
+
+func main() {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	const accountID uint32 = 7 // replace with your numeric account id
+
+	client, err := fix.Dial(ctx, fix.DialOptions{AccountID: accountID})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer client.Close()
+
+	ack, err := client.Logon(ctx, fix.LogonRequest{
+		AccountID:  accountID,
+		Token:      os.Getenv("XYNTHEX_TOKEN"),
+		HeartBtInt: 30,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("FIX logged on: cashDecimals=%d xyzQuantum=%s\n", ack.CashDecimals, ack.XYZQuantum)
+
+	secID := uint32(1)
+	if _, err := client.NewOrderSingle(ctx, fix.NewOrderSingleRequest{
+		ClOrdID:     1001,
+		SecurityID:  &secID,
+		Side:        types.SideBuy,
+		OrderQty:    10,
+		OrdType:     "2",
+		Price:       "100.00",
+		TimeInForce: types.TifGTC.FIXString(),
+	}); err != nil {
+		log.Fatal(err)
+	}
+
+	msg, err := client.ReadMessage(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("received FIX MsgType=%s\n", msg.FIXMsgType())
+	_ = client.Logout(ctx, "done")
+}
+~~~
+
+## SBE Market Data
+
+~~~go title="sbe_md_example.go"
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"time"
+
+	"github.com/quantstratum/xynthex-go/sbe"
+	"github.com/quantstratum/xynthex-go/types"
+)
+
+func main() {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	md, ack, err := sbe.DialMD(ctx, sbe.MdDialOptions{
+		Token: os.Getenv("XYNTHEX_TOKEN"),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer md.Close()
+	fmt.Printf("SBE-MD feed=%d protocol=%d cashDecimals=%d\n",
+		ack.Feed, ack.ProtocolVersion, ack.CashDecimals)
+
+	if err := md.Subscribe(ctx, sbe.Subscribe{
+		RequestID:   1,
+		Scope:       types.SubScopeInstruments,
+		Instruments: []uint32{1},
+	}); err != nil {
+		log.Fatal(err)
+	}
+
+	msg, err := md.ReadMessage(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("received SBE-MD template=%d\n", msg.MDTemplateID())
+}
+~~~
+
+## SBE Order Entry (FIXP)
+
+~~~go title="sbe_oe_example.go"
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"time"
+
+	"github.com/quantstratum/xynthex-go/sbe"
+	"github.com/quantstratum/xynthex-go/types"
+)
+
+func main() {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	oe, estAck, err := sbe.DialOE(ctx, sbe.OeDialOptions{
+		Account: 7, // replace with your numeric account id
+		Token:   os.Getenv("XYNTHEX_TOKEN"),
+		Cod:     types.CodOn,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer oe.Close()
+	fmt.Printf("FIXP established: nextSeqNo=%d\n", estAck.NextSeqNo)
+
+	if err := oe.NewOrder(ctx, sbe.NewOrder{
+		ClOrdID:    1001,
+		Instrument: 1,
+		Side:       types.SideBuy,
+		Qty:        10,
+		OrdType:    types.OrdTypeLimit,
+		Price:      types.Uint128FromUint64(10000),
+		Tif:        types.TifGTC,
+	}); err != nil {
+		log.Fatal(err)
+	}
+
+	frame, err := oe.ReadFrame(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	switch {
+	case frame.App != nil:
+		fmt.Printf("received SBE-OE app template=%d\n", frame.App.OETemplateID())
+	case frame.FIXP != nil:
+		fmt.Printf("received FIXP session template=%d\n", frame.FIXP.FIXPTemplateID())
+	}
+	_ = oe.Terminate(ctx, 0, "done")
+}
+~~~
+
+## Links
+
+- Package docs: [pkg.go.dev/github.com/quantstratum/xynthex-go](https://pkg.go.dev/github.com/quantstratum/xynthex-go)
+- Repository: [github.com/quantstratum/xynthex-go](https://github.com/quantstratum/xynthex-go)

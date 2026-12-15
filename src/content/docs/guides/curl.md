@@ -2,7 +2,7 @@
 title: "curl"
 description: "Read the REST API from the command line with curl and jq: run status, instruments, books, trades, candles, marks, funding and account data."
 sidebar:
-  order: 3
+  order: 7
 ---
 
 The [REST API](/rest/overview/) is read only: reference data, market data, run status and account data. Orders go through WebSocket, FIX or SBE. This guide uses `curl` and `jq`.

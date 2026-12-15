@@ -1,0 +1,37 @@
+---
+title: "Official clients"
+description: "Official Xynthex client libraries for Rust, Python, Go, C++ and JavaScript/TypeScript, covering REST, WebSocket, FIX 4.4, SBE Market Data and SBE Order Entry."
+sidebar:
+  order: 1
+---
+
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+
+QuantStratum maintains five official client libraries for Xynthex, plus a [curl guide](/guides/curl/) for reading the REST API from the command line. Every official client covers all five Xynthex TLS gateways (**REST**, **WebSocket**, **FIX 4.4**, **SBE Market Data** and **SBE Order Entry / FIXP**), preserves exact integer and fixed-point units with zero floating-point arithmetic, and maps all 32 unified S1 reason codes (`0..31`).
+
+## Client matrix
+
+| Client | Language | Release | Distribution | Guide |
+|---|---|---|---|---|
+| [`xynthex-rs`](https://github.com/quantstratum/xynthex-rs) | Rust 1.100.1+ (edition 2024) | `v0.1.0` | [crates.io (`xynthex-rs`)](https://crates.io/crates/xynthex-rs) | [Rust](/guides/rust/) |
+| [`xynthex-py`](https://github.com/quantstratum/xynthex-py) | Python 3.13+ (async) | `v0.1.0` | [PyPI (`xynthex`)](https://pypi.org/project/xynthex/) | [Python](/guides/python/) |
+| [`xynthex-go`](https://github.com/quantstratum/xynthex-go) | Go 1.27+ | `v0.1.0` | [pkg.go.dev (`github.com/quantstratum/xynthex-go`)](https://pkg.go.dev/github.com/quantstratum/xynthex-go) | [Go](/guides/go/) |
+| [`xynthex-cpp`](https://github.com/quantstratum/xynthex-cpp) | ISO C++23 (CMake) | `v0.1.0` | [GitHub Release (`FetchContent`)](https://github.com/quantstratum/xynthex-cpp/releases/tag/v0.1.0) | [C++](/guides/cpp/) |
+| [`xynthex-js`](https://github.com/quantstratum/xynthex-js) | TypeScript / Node.js 26+ | `v0.1.0` | [GitHub Release (`@quantstratum/xynthex`)](https://github.com/quantstratum/xynthex-js/releases/tag/v0.1.0) (npm publish pending) | [JavaScript](/guides/javascript/) |
+
+## Shared guarantees
+
+- **Single Ed25519 API key**: create one token in **Account > API Keys** on [xynthex.quantstratum.com](https://xynthex.quantstratum.com) and pass it to REST, WebSocket, FIX 4.4, SBE Market Data and SBE Order Entry.
+- **Exact numeric model**: prices (`Ticks` / `Uint128`), quantities (`Lots` / `u64`), signed positions (`i64`), cash balances (`Quanta` / `Int128`) and scaled decimals (`Dec128`) avoid binary float rounding.
+- **Order entry across three protocols**: REST `/api/v1` is read only; use any client's WebSocket, FIX 4.4 or SBE Order Entry module to place, replace and cancel orders and triggers.
+
+## Language guides
+
+<CardGrid>
+  <LinkCard title="Rust (xynthex-rs)" description="Pure-Rust async clients (#![forbid(unsafe_code)]) for all five gateways." href="/guides/rust/" />
+  <LinkCard title="Python (xynthex)" description="Strictly typed async Python 3.13+ clients with exact Decimal and Dec128." href="/guides/python/" />
+  <LinkCard title="Go (xynthex-go)" description="Context-aware, stdlib-first Go clients with race-tested session handling." href="/guides/go/" />
+  <LinkCard title="C++ (xynthex-cpp)" description="ISO C++23 RAII clients over OpenSSL 3 with std::expected error handling." href="/guides/cpp/" />
+  <LinkCard title="JavaScript / TypeScript (xynthex-js)" description="Zero-dependency Node.js 26+ ESM clients using native fetch, WebSocket and BigInt." href="/guides/javascript/" />
+  <LinkCard title="curl" description="Read-only REST queries from the shell with curl and jq." href="/guides/curl/" />
+</CardGrid>

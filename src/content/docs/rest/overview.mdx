@@ -7,7 +7,11 @@ sidebar:
 
 import { Tabs, TabItem, Aside } from '@astrojs/starlight/components';
 
-The REST API answers read-only queries: the run's status, reference data, books, recent trades, candles and the token's own account views. It has no order entry. Orders need a session, which lives on a connection: use the [WebSocket order entry](/websocket/order-entry/), FIX 4.4 or SBE.
+The REST API answers read-only queries: the run's status, reference data, books, recent trades, candles and the token's own account views. It has no order entry.
+
+<Aside type="note" title="Looking to place orders?">
+Orders require a trading session over a persistent connection. Use [WebSocket order entry](/websocket/order-entry/), [FIX 4.4 order entry](/fix/order-entry/) or [SBE order entry](/sbe/order-entry/), or start with one of the [official client libraries](/guides/overview/) (Rust, Python, Go, C++, JavaScript).
+</Aside>
 
 ## Base URL
 

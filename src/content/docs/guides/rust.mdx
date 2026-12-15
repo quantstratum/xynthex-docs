@@ -1,0 +1,273 @@
+---
+title: "Rust"
+description: "Official Rust client (xynthex-rs) for Xynthex: installation from crates.io and examples for REST, WebSocket, FIX 4.4, SBE Market Data and SBE Order Entry."
+sidebar:
+  order: 2
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+[`xynthex-rs`](https://github.com/quantstratum/xynthex-rs) is the official pure-Rust (`#![forbid(unsafe_code)]`) async client for Xynthex, published on [crates.io](https://crates.io/crates/xynthex-rs) with API reference on [docs.rs](https://docs.rs/xynthex-rs). It covers all five TLS gateways using exact fixed-point integer types (`Ticks`, `Lots`, `SignedLots`, `CashQuanta`, `Dec128`) and zero `f64` arithmetic.
+
+<Aside type="caution">
+The WebSocket, FIX 4.4 and SBE Order Entry examples below place orders on the public venue using your account's simulated balances. Read them before running.
+</Aside>
+
+## Installation
+
+Requires Rust `1.100.1` or later (edition `2024`).
+
+~~~bash
+cargo add xynthex-rs
+~~~
+
+Or add it to `Cargo.toml`:
+
+~~~toml title="Cargo.toml"
+[dependencies]
+xynthex-rs = "0.1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+~~~
+
+Export your API key before running the examples:
+
+~~~bash
+export XYNTHEX_TOKEN='paste-the-token-here'
+~~~
+
+## REST API
+
+`RestClient` queries public discovery (`/auth/config`, `/api/v1/status`, `/api/v1/openapi.json`) and every authenticated read-only `/api/v1/*` endpoint.
+
+~~~rust title="rest_example.rs"
+use xynthex_rs::rest::{CandleQuery, RestClient};
+use xynthex_rs::types::DEFAULT_REST_ORIGIN;
+
+#[tokio::main]
+async fn main() -> xynthex_rs::Result<()> {
+    let token = std::env::var("XYNTHEX_TOKEN").expect("set XYNTHEX_TOKEN");
+    let client = RestClient::new(DEFAULT_REST_ORIGIN, Some(&token))?;
+
+    let auth_cfg = client.auth_config().await?;
+    let status = client.status().await?;
+    let run = client.run().await?;
+    let instruments = client.instruments(Some("active")).await?;
+    let book = client.book(1).await?;
+    let trades = client.trades(1, Some(20)).await?;
+    let candles = client
+        .candles(
+            "XYZ-USDC",
+            &CandleQuery {
+                tf: Some("1m".to_owned()),
+                limit: Some(100),
+                ..CandleQuery::default()
+            },
+        )
+        .await?;
+    let equity = client.equity().await?;
+
+    println!(
+        "run={} phase={} instruments={} bids={} trades={} candles={}",
+        status.run_id,
+        status.phase,
+        instruments.instruments.len(),
+        book.book.bids.len(),
+        trades.trades.len(),
+        candles.bars.len(),
+    );
+    let _ = (auth_cfg, run, equity);
+    Ok(())
+}
+~~~
+
+## WebSocket (market data and order entry)
+
+`WsClient` multiplexes market data subscriptions, the account view, order entry, conditional triggers and `acctSeq` report replay on one WSS connection.
+
+~~~rust title="ws_example.rs"
+use xynthex_rs::types::{
+    CodMode, DEFAULT_WS_URL, Lots, OrderLookupBy, OrderType, Side, Ticks, Tif, TriggerOp,
+    TriggerSource,
+};
+use xynthex_rs::ws::{PlaceTriggerParams, ServerMessage, WsClient, WsScope};
+
+#[tokio::main]
+async fn main() -> xynthex_rs::Result<()> {
+    let token = std::env::var("XYNTHEX_TOKEN").expect("set XYNTHEX_TOKEN");
+    let mut ws = WsClient::connect(DEFAULT_WS_URL, &token).await?;
+
+    ws.subscribe(1, WsScope::All, None).await?;
+    ws.subscribe(2, WsScope::Account, None).await?;
+    ws.open_session(3, CodMode::On).await?;
+    ws.report_replay_request(10, 0).await?;
+
+    // Place, replace and cancel a limit order
+    ws.new_order(11, 1001, 1, Side::Buy, Lots(10), OrderType::Limit, Ticks(10_000), Tif::Gtc).await?;
+    ws.replace_order(12, OrderLookupBy::ClOrdId, 0, 1001, Ticks(10_050), Lots(15)).await?;
+    ws.cancel_order(13, OrderLookupBy::ClOrdId, 0, 1001).await?;
+
+    // Place and cancel a conditional stop trigger
+    ws.place_trigger(PlaceTriggerParams {
+        req_id: 14,
+        cl_ord_id: 2001,
+        instrument: 1,
+        side: Side::Sell,
+        qty: Lots(10),
+        source: TriggerSource::Mark,
+        op: TriggerOp::AtOrBelow,
+        level: Ticks(9_500),
+        ord_type: OrderType::Market,
+        price: Ticks(0),
+        tif: None,
+        reduce_only: true,
+        oco: 0,
+    })
+    .await?;
+    ws.cancel_trigger(15, 2001).await?;
+
+    if let ServerMessage::OrderAccepted(payload) = ws.next_message().await? {
+        println!("accepted orderId={}", payload.order_id);
+    }
+
+    ws.close_session().await?;
+    ws.close().await?;
+    Ok(())
+}
+~~~
+
+## FIX 4.4 order entry
+
+`FixClient` handles SOH framing, `BodyLength (9)`, `CheckSum (10)`, `SenderCompID` (`ACC<account_id>`), `CancelOnDisconnect (20001)` and order lifecycle messages over TLS (`:9878`).
+
+~~~rust title="fix_example.rs"
+use xynthex_rs::fix::{FixClient, FixMsgType};
+use xynthex_rs::types::{DEFAULT_FIX_PORT, DEFAULT_HOST, FixOrdType, Lots, Side, Tif};
+
+#[tokio::main]
+async fn main() -> xynthex_rs::Result<()> {
+    let token = std::env::var("XYNTHEX_TOKEN").expect("set XYNTHEX_TOKEN");
+    let account_id: u32 = 42; // replace with your numeric account id
+
+    let mut fix = FixClient::connect(DEFAULT_HOST, DEFAULT_FIX_PORT, account_id, &token).await?;
+    fix.logon(30, Some(true)).await?; // HeartBtInt=30s, CancelOnDisconnect(20001)=Y
+    let logon_ack = fix.next_message().await?;
+    assert_eq!(logon_ack.msg_type, FixMsgType::Logon);
+
+    fix.security_list_request("sec-req-1", Some(1)).await?;
+    fix.new_order_single(
+        1001,
+        Some("XYZ-USDC"),
+        Some(1),
+        Side::Buy,
+        Lots(10),
+        FixOrdType::Limit,
+        Some("100.00"),
+        None,
+        Some(Tif::Gtc),
+        false,
+        None,
+    )
+    .await?;
+    fix.replace_order(1002, 1001, None, Some("XYZ-USDC"), Some(1), Side::Buy, Lots(12), "100.50").await?;
+    fix.cancel_order(1003, 1002, None, Some("XYZ-USDC"), Some(1), Side::Buy, Some(Lots(12))).await?;
+
+    let _exec_report = fix.next_message().await?;
+    fix.logout(Some("normal shutdown")).await?;
+    Ok(())
+}
+~~~
+
+## SBE Market Data
+
+`SbeMdClient` connects over TLS to `:9880` with 4-byte little-endian length framing and SBE 1.0 schema `22617` v3 (templates `1..=24`).
+
+~~~rust title="sbe_md_example.rs"
+use xynthex_rs::sbe::md::{SbeMdClient, SbeMdMessage, SbeScope};
+use xynthex_rs::types::{DEFAULT_HOST, DEFAULT_SBE_MD_PORT};
+
+#[tokio::main]
+async fn main() -> xynthex_rs::Result<()> {
+    let token = std::env::var("XYNTHEX_TOKEN").expect("set XYNTHEX_TOKEN");
+    let mut md = SbeMdClient::connect(DEFAULT_HOST, DEFAULT_SBE_MD_PORT, &token).await?;
+
+    let _ack = md.logon_ack();
+    md.subscribe(1, SbeScope::All, &[]).await?;
+    md.subscribe(2, SbeScope::Reference, &[]).await?;
+
+    match md.next_message().await? {
+        SbeMdMessage::BookSnapshot { instrument, levels, .. } => {
+            println!("snapshot inst={instrument} levels={}", levels.len());
+        }
+        SbeMdMessage::Trade { instrument, price, qty, .. } => {
+            println!("trade inst={instrument} price={price:?} qty={qty:?}");
+        }
+        other => println!("received {other:?}"),
+    }
+
+    md.unsubscribe(3, SbeScope::Reference, &[]).await?;
+    Ok(())
+}
+~~~
+
+## SBE Order Entry (FIXP)
+
+`SbeOeClient` performs the SOFH (`0xEB50`) + FIXP (`2748` v0) `Negotiate` and `Establish` handshake with `Credentials (100)` over TLS (`:9879`) and exchanges SBE order entry templates (`100..=129`).
+
+~~~rust title="sbe_oe_example.rs"
+use xynthex_rs::sbe::oe::{SbeOeClient, SbeOeInbound, SbePlaceTrigger};
+use xynthex_rs::types::{
+    CodMode, DEFAULT_HOST, DEFAULT_SBE_OE_PORT, Lots, OrderLookupBy, OrderType, Side, Ticks, Tif,
+    TriggerOp, TriggerSource,
+};
+
+#[tokio::main]
+async fn main() -> xynthex_rs::Result<()> {
+    let token = std::env::var("XYNTHEX_TOKEN").expect("set XYNTHEX_TOKEN");
+    let account_id: u32 = 42; // replace with your numeric account id
+
+    let mut oe = SbeOeClient::connect(
+        DEFAULT_HOST,
+        DEFAULT_SBE_OE_PORT,
+        account_id,
+        &token,
+        CodMode::On,
+        1_000,
+    )
+    .await?;
+
+    oe.new_order(1001, 1, Side::Buy, Lots(10), OrderType::Limit, Ticks(10_000), Tif::Gtc).await?;
+    oe.replace_order(OrderLookupBy::ClOrdId, 0, 1001, Ticks(10_050), Lots(15)).await?;
+    oe.cancel_order(OrderLookupBy::ClOrdId, 0, 1001).await?;
+    oe.place_trigger(SbePlaceTrigger {
+        cl_ord_id: 2001,
+        instrument: 1,
+        side: Side::Sell,
+        qty: Lots(10),
+        source: TriggerSource::Mark,
+        op: TriggerOp::AtOrBelow,
+        level: Ticks(9_500),
+        ord_type: OrderType::Market,
+        price: Ticks(0),
+        tif: Tif::Gtc,
+        reduce_only: true,
+        oco: 0,
+    })
+    .await?;
+    oe.cancel_trigger(2001).await?;
+
+    match oe.next_message().await? {
+        SbeOeInbound::App(msg) => println!("app={msg:?}"),
+        SbeOeInbound::Fixp(session_msg) => println!("fixp={session_msg:?}"),
+    }
+
+    oe.send_sequence_heartbeat().await?;
+    oe.terminate("normal shutdown").await?;
+    Ok(())
+}
+~~~
+
+## Links
+
+- Crate: [crates.io/crates/xynthex-rs](https://crates.io/crates/xynthex-rs)
+- API reference: [docs.rs/xynthex-rs](https://docs.rs/xynthex-rs)
+- Repository: [github.com/quantstratum/xynthex-rs](https://github.com/quantstratum/xynthex-rs)

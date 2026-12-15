@@ -1,0 +1,212 @@
+---
+title: "C++"
+description: "Official ISO C++23 client (xynthex-cpp) for Xynthex: CMake FetchContent setup and examples for REST, WebSocket, FIX 4.4, SBE Market Data and SBE Order Entry."
+sidebar:
+  order: 5
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+[`xynthex-cpp`](https://github.com/quantstratum/xynthex-cpp) is the official ISO C++23 client library for Xynthex, distributed via [GitHub Releases](https://github.com/quantstratum/xynthex-cpp/releases/tag/v0.1.0) for CMake `FetchContent` or Git submodules. It covers all five TLS gateways over RAII OpenSSL 3 streams (`xynthex::TlsStream`) with explicit `xynthex::Result<T>` (`std::expected<T, Error>`) error handling and exact 128-bit numeric types (`Uint128`, `Int128`, `Dec128`).
+
+<Aside type="caution">
+The WebSocket, FIX 4.4 and SBE Order Entry examples below place orders on the public venue using your account's simulated balances. Read them before running.
+</Aside>
+
+## Installation
+
+Requires an ISO C++23 compiler (GCC 13+, Clang 17+, or Apple Clang 21+), CMake 3.25+, OpenSSL 3 and `nlohmann/json` 3.11+.
+
+### CMake `FetchContent` (recommended)
+
+~~~cmake title="CMakeLists.txt"
+include(FetchContent)
+FetchContent_Declare(
+  xynthex_cpp
+  GIT_REPOSITORY https://github.com/quantstratum/xynthex-cpp.git
+  GIT_TAG v0.1.0
+  GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(xynthex_cpp)
+
+target_link_libraries(my_strategy PRIVATE xynthex::xynthex)
+~~~
+
+All examples include the umbrella header `<xynthex/xynthex.hpp>`.
+
+## REST API
+
+~~~cpp title="rest_example.cpp"
+#include <xynthex/xynthex.hpp>
+#include <cstdlib>
+#include <iostream>
+
+int main() {
+  const char* token = std::getenv("XYNTHEX_TOKEN");
+  if (!token) return 1;
+
+  auto client = xynthex::RestClient::https("xynthex.quantstratum.com", 443, token);
+
+  auto cfg = client.auth_config();
+  if (!cfg) {
+    std::cerr << "auth_config failed: " << cfg.error().message << '\n';
+    return 1;
+  }
+
+  auto status = client.status();
+  auto instruments = client.instruments("active");
+  auto book = client.book(1);
+  if (status && instruments && book) {
+    std::cout << "Run " << status->run_id << " (" << status->phase << "), "
+              << instruments->instruments.size() << " active, "
+              << book->bids.size() << " bids\n";
+  }
+}
+~~~
+
+## WebSocket (market data and order entry)
+
+~~~cpp title="ws_example.cpp"
+#include <xynthex/xynthex.hpp>
+#include <array>
+#include <cstdlib>
+#include <iostream>
+
+int main() {
+  const char* token = std::getenv("XYNTHEX_TOKEN");
+  if (!token) return 1;
+
+  auto ws = xynthex::WsClient::connect("xynthex.quantstratum.com", 443, "/ws");
+  if (!ws) return 1;
+  if (auto welcome = ws->hello(token); !welcome) return 1;
+
+  constexpr std::array<uint32_t, 1> insts{1};
+  (void)ws->subscribe(1, xynthex::SubScope::Instruments, insts);
+  (void)ws->open_session(2, xynthex::CancelOnDisconnect::On);
+  (void)ws->new_order(xynthex::WsNewOrder{
+      .req_id = 10,
+      .cl_ord_id = 1001,
+      .instrument = 1,
+      .side = xynthex::Side::Buy,
+      .qty = 5,
+      .ord_type = xynthex::OrdType::Limit,
+      .price = xynthex::Uint128::from_u64(10000),
+      .tif = xynthex::TimeInForce::Gtc,
+  });
+
+  if (auto frame = ws->read_server_frame()) {
+    std::cout << "WS frame: " << frame->type << '\n';
+  }
+  ws->close();
+}
+~~~
+
+## FIX 4.4 order entry
+
+~~~cpp title="fix_example.cpp"
+#include <xynthex/xynthex.hpp>
+#include <cstdlib>
+#include <iostream>
+
+int main() {
+  const char* token = std::getenv("XYNTHEX_TOKEN");
+  if (!token) return 1;
+
+  constexpr uint32_t account_id = 10001; // replace with your numeric account id
+  auto fix = xynthex::FixClient::connect("xynthex.quantstratum.com", 9878, account_id);
+  if (!fix) return 1;
+  if (auto ack = fix->logon(token, 30, true, true); !ack) return 1;
+
+  (void)fix->new_order_single(xynthex::FixNewOrderSingle{
+      .cl_ord_id = 1001,
+      .symbol = "XYZ-USDC",
+      .security_id = 1,
+      .side = xynthex::Side::Buy,
+      .order_qty = 5,
+      .ord_type = '2',
+      .price = "100.00",
+      .time_in_force = '1',
+  });
+
+  if (auto msg = fix->read_message(); msg && msg->kind == xynthex::FixMsgKind::ExecutionReport) {
+    if (auto er = xynthex::parse_execution_report(*msg)) {
+      std::cout << "Order " << er->order_id << " status=" << er->ord_status << '\n';
+    }
+  }
+  (void)fix->logout("done");
+  fix->close();
+}
+~~~
+
+## SBE Market Data
+
+~~~cpp title="sbe_md_example.cpp"
+#include <xynthex/xynthex.hpp>
+#include <array>
+#include <cstdlib>
+#include <iostream>
+#include <variant>
+
+int main() {
+  const char* token = std::getenv("XYNTHEX_TOKEN");
+  if (!token) return 1;
+
+  auto md = xynthex::SbeMdClient::connect("xynthex.quantstratum.com", 9880);
+  if (!md) return 1;
+  if (auto ack = md->logon(token); !ack) return 1;
+
+  constexpr std::array<uint32_t, 1> insts{1};
+  (void)md->subscribe(1, xynthex::SubScope::Instruments, insts);
+
+  if (auto msg = md->read_message()) {
+    if (const auto* snap = std::get_if<xynthex::SbeBookSnapshot>(&*msg)) {
+      std::cout << "Snapshot inst=" << snap->instrument << " levels=" << snap->levels.size() << '\n';
+    }
+  }
+  md->close();
+}
+~~~
+
+## SBE Order Entry (FIXP)
+
+~~~cpp title="sbe_oe_example.cpp"
+#include <xynthex/xynthex.hpp>
+#include <cstdlib>
+#include <iostream>
+#include <variant>
+
+int main() {
+  const char* token = std::getenv("XYNTHEX_TOKEN");
+  if (!token) return 1;
+
+  constexpr uint32_t account_id = 10001; // replace with your numeric account id
+  auto oe = xynthex::SbeOeClient::connect("xynthex.quantstratum.com", 9879);
+  if (!oe) return 1;
+  auto est = oe->handshake(account_id, token, xynthex::CancelOnDisconnect::On, 30000);
+  if (!est) return 1;
+
+  (void)oe->new_order(xynthex::SbeNewOrder{
+      .cl_ord_id = 1001,
+      .instrument = 1,
+      .side = xynthex::Side::Buy,
+      .qty = 5,
+      .ord_type = xynthex::OrdType::Limit,
+      .price = xynthex::Uint128::from_u64(10000),
+      .tif = xynthex::TimeInForce::Gtc,
+  });
+
+  if (auto msg = oe->read_message()) {
+    if (const auto* acc = std::get_if<xynthex::SbeOrderAccepted>(&*msg)) {
+      std::cout << "Accepted order_id=" << acc->ord.order_id
+                << " limit=" << acc->limit.to_string() << '\n';
+    }
+  }
+  (void)oe->terminate(0, "shutdown");
+  oe->close();
+}
+~~~
+
+## Links
+
+- Releases: [github.com/quantstratum/xynthex-cpp/releases](https://github.com/quantstratum/xynthex-cpp/releases)
+- Repository: [github.com/quantstratum/xynthex-cpp](https://github.com/quantstratum/xynthex-cpp)
