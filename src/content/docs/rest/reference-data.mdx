@@ -161,6 +161,7 @@ Authorization: Bearer <token>
 |---|---|---|---|
 | `instrument` | `u32` | yes | Instrument id. |
 | `funding` | object or null | yes | The last funding record; `null` when the instrument has none (any instrument that is not a perpetual, or before the first funding). |
+| `predicted` | object or null | yes | Predicted next funding for a perpetual; `null` for non-perpetuals or when no estimate is available. |
 | `feedSeq` | `u64` | yes | Release the answer is current to. |
 | `releaseT` | `u64` | yes | Simulated time of that release. |
 
@@ -174,6 +175,15 @@ Authorization: Bearer <token>
 | `interest` | decimal | Interest component. |
 | `mark` | decimal | Mark price used. |
 
+`predicted`:
+
+| Field | Type | Description |
+|---|---|---|
+| `rate` | decimal | Predicted funding rate if the current premium holds until the next funding instant, 10 decimals. |
+| `premium` | decimal | Premium sample at the impact quantity, 10 decimals. |
+| `interest` | decimal | Interest component. |
+| `nextFundingT` | `u64` | Next funding instant after the release, simulated ns. |
+
 ### Example
 
 ```json
@@ -185,6 +195,12 @@ Authorization: Bearer <token>
     "premium": "0.000050",
     "interest": "0.000050",
     "mark": "1500.200000"
+  },
+  "predicted": {
+    "rate": "0.0000365000",
+    "premium": "0.0000000000",
+    "interest": "0.0000365000",
+    "nextFundingT": "1799078400000000000"
   },
   "feedSeq": "48211",
   "releaseT": "1799056880900000000"

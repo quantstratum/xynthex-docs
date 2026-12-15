@@ -81,7 +81,8 @@ A positive payment is paid, a negative one received. When `rate > 0`, longs pay 
 
 | Where | Content |
 |---|---|
-| WebSocket `fundingRate` | `instrument`, `rate`, `premium`, `interest`, `mark` (decimal strings), at each funding instant |
-| `GET /api/v1/funding/{id}` | The last funding of the instrument: `t`, `rate`, `premium`, `interest`, `mark`; `funding` is `null` before the first |
+| WebSocket `fundingRate` | `instrument`, `rate`, `premium`, `interest`, `mark` (decimal strings), at each funding instant and on subscribe snapshot |
+| WebSocket `mark` | `predictedFunding` (`rate`, `premium`, `interest`, `nextFundingT`) on perpetual marks |
+| `GET /api/v1/funding/{id}` | The last funding (`funding`: `t`, `rate`, `premium`, `interest`, `mark`; `null` before the first) and `predicted` (`rate`, `premium`, `interest`, `nextFundingT`) |
 
 A run lasts 20 minutes of simulated time, so most runs contain no funding instant. Runs whose simulated span crosses 00:00, 08:00 or 16:00 UTC pay funding once.

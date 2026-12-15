@@ -46,7 +46,7 @@ A new account is opened in the live run with:
 | USDC (cash) | 10,000,000 USDC | `10000000000000` cash quanta (1 quantum = 0.000001 USDC) |
 | XYZ | 100 XYZ | `100000` spot lots (1 lot = 0.001 XYZ) |
 
-**Add Funds** in **Profile & Funds** deposits more USDC (in whole USDC) and XYZ (in spot lots) into the live run. A deposit must be positive, and each amount is limited to `1000000000000000` base units (1,000,000,000 USDC or 1,000,000,000,000 XYZ lots) per request.
+**Add Funds** in **Profile & Funds** deposits more USDC (in whole USDC) and XYZ (in spot lots) into the live run. A deposit must be positive, and each amount is limited to `1000000000000000` base units (1,000,000,000 USDC or 1,000,000,000,000 XYZ, i.e. 1,000,000,000,000,000 spot lots) per request.
 
 Balances live in the run. Positions, open orders and realised PnL do not carry over to the next run. The account itself does: the venue declares it again at the start of each run with its opening balances plus the deposits accepted since (see [Runs and sessions](/concepts/runs-and-sessions/#accounts-in-a-new-run)).
 
@@ -73,14 +73,14 @@ See [Authentication](/concepts/authentication/) for the details of each.
 1. Sign in to the web application.
 2. Open the account menu and choose **Manage account & API keys**, then **API Keys**.
 3. Enter a **label** (1 to 64 characters) and choose a profile for the key.
-4. Choose **Create API Key**. The token is displayed **once**, together with the FIX `SenderCompID` and the gateway endpoints. Store it in a secret manager; Xynthex keeps only its id and its first 12 characters (the **prefix**) for display.
+4. Choose **Create API Key**. The token is displayed **once**, together with the FIX `SenderCompID` and the gateway endpoints. Store it in a secret manager; Xynthex keeps only its id, its first 12 characters (the **prefix**) and its last 4 characters (the **suffix**) for display.
 
 | Property | Value |
 |---|---|
 | Format | `<payload>.<signature>`, both base64url without padding; the signature is Ed25519 |
 | Lifetime | 90 days by default; at least 1 hour and at most 365 days. A temporary account's key expires no later than the account. |
 | Scope | One account, every gateway |
-| Listed as | id, label, prefix, profile, expiry, creation time |
+| Listed as | id, label, prefix, suffix, profile, expiry, creation time |
 
 The profile stored with a key is informational: the session limit is always the account's own profile.
 

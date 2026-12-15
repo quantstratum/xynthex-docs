@@ -167,7 +167,7 @@ Order reports are numbered per account by `acctSeq`. After a reconnect within th
 {"type": "reportReplayRequest", "reqId": "10", "from": "42"}
 ~~~
 
-The server resends reports with `acctSeq >= from` marked `replayed: true`, at most 1,000 per request, then `replayComplete {through, latest}`. If the oldest requested report is no longer kept, it first sends `replayGap {oldest}`. Request again from `through + 1` while `through < latest`. FIX and SBE have the same replay; see their sections.
+The server streams every stored report with `acctSeq >= from` marked `replayed: true` (paced in chunks of 1,000 while the outbound queue has room), then sends `replayComplete {through, latest}`. If the oldest requested report is no longer kept, it first sends `replayGap {oldest}`. FIX (`U1`) and SBE have the same replay semantics, except FIX caps each request at 1,000 reports (request again from `through + 1` while `through < latest`); see their sections.
 
 <Aside type="caution">
 Report sequence numbers, order ids and session ids are per run. Never replay into a new run.

@@ -13,8 +13,7 @@ const isSplash = Astro.locals.starlightRoute.entry.data.template === 'splash';
 <footer class:list={['site-footer', { splash: isSplash }]}>
   <span class="maker">
     <Image src={logo} alt="QuantStratum" width={20} height={20} />
-    <span>Built by <strong>QuantStratum</strong> ·
-    <a href="https://quantstratum.com" target="_blank" rel="noopener noreferrer">quantstratum.com ↗</a></span>
+    <span>Built by <strong>QuantStratum</strong> ·{' '}<a href="https://quantstratum.com" target="_blank" rel="noopener noreferrer">quantstratum.com ↗</a></span>
   </span>
   <span class="meta-right">
     <span class="version">xynthex-docs v{pkg.version}</span> · © 2026 QuantStratum · MIT licensed

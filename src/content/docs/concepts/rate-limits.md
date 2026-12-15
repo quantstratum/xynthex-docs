@@ -37,7 +37,7 @@ These limits always apply. They protect the venue rather than meter usage.
 | Write deadline | 5 s per frame | Per connection | Connection closed |
 | Requests in flight | 256 | Per order session | `IngressFull` |
 | Venue input queue | 4,096 inputs | Venue wide | `IngressFull` |
-| Report replay | 1,000 reports per request | Per request | Answer ends at `through`; request again |
+| Report replay | 1,000 reports per request (FIX `U1`); paced chunks of 1,000 (WebSocket) | Per request | FIX ends at `through` (request again); WebSocket streams to `latest` |
 | Trades in `GET /api/v1/trades/{id}` | 1,000 most recent | Per instrument | `limit` above 1,000 is a 400 `Unsupported` |
 | Candles per request | 2,000 | `GET /api/v1/candles/{key}` | `limit` above 2,000 is a 400 `Unsupported` |
 | Heartbeat interval | 1 to 120 s | FIX `HeartBtInt (108)` | Logon refused with `Unsupported` |

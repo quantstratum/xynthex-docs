@@ -179,6 +179,10 @@
 }
 
 /* Base text */
+html,
+body {
+  overflow-x: clip;
+}
 body {
   font-size: var(--sl-text-body);
   line-height: var(--sl-line-height);

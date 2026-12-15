@@ -11,12 +11,12 @@ Market data is opt in. After the [welcome](/websocket/connection/#welcome), send
 
 | Scope | Snapshot sent on subscribe | Live messages afterwards |
 |---|---|---|
-| `instruments` | For each listed instrument, in id order: `instrumentDefinition`, then its `bookSnapshot` parts | `instrumentDefinition`, `instrumentStatus`, `bookDelta`, `trade`, `mark`, `fundingRate` of the listed instruments |
-| `all` | Every `instrumentDefinition`, then every instrument's `bookSnapshot` parts, then `definitionsEnd` | Every instrument's `instrumentDefinition`, `instrumentStatus`, `bookDelta`, `trade`, `mark`, `fundingRate`, including instruments listed later |
+| `instruments` | For each listed instrument, in id order: `instrumentDefinition`, its `bookSnapshot` parts, and its last `mark` and `fundingRate` (when present) | `instrumentDefinition`, `instrumentStatus`, `bookDelta`, `trade`, `mark`, `fundingRate` of the listed instruments |
+| `all` | Every `instrumentDefinition`, every instrument's `bookSnapshot` parts with its last `mark` and `fundingRate` (when present), then `definitionsEnd` | Every instrument's `instrumentDefinition`, `instrumentStatus`, `bookDelta`, `trade`, `mark`, `fundingRate`, including instruments listed later |
 | `definitions` | Every `instrumentDefinition`, then `definitionsEnd` | `instrumentDefinition` and `instrumentStatus` of every instrument |
 | `reference` | One `refSnapshot` | `indexValue`, `optionForward`, `fixing`, `settlement` |
 
-Each live release that carries at least one message for your scopes ends with `releaseEnd`. Marks, funding and trades are not part of a snapshot: they arrive with the next release that changes them. For trade history, use [candles](/rest/candles/) and [`/trades`](/rest/trades/).
+Each live release that carries at least one message for your scopes ends with `releaseEnd`. Snapshot `mark` and `fundingRate` frames carry the `instSeq` of the accompanying `bookSnapshot`. Trades are not part of a snapshot: they arrive with the next release that executes them. For trade history, use [candles](/rest/candles/) and [`/trades`](/rest/trades/).
 
 Scopes are independent flags on the connection. An instrument covered by `all` keeps streaming after an `unsubscribe` of the `instruments` scope for it, and the other way round.
 

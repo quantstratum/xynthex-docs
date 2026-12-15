@@ -44,7 +44,7 @@ Three counters, all `u64` strings, each contiguous per feed:
 
 Rules a client applies:
 
-- **instSeq.** After a snapshot with `instSeq = n`, apply a message only if its `instSeq` is `n + 1` (then hold `n + 1`). Drop one at or below the held value (a duplicate). A higher value is a gap: mark the instrument syncing and send `subscribe` for it again, which delivers a fresh snapshot.
+- **instSeq.** A snapshot delivers `bookSnapshot` at `instSeq = n`, followed by the instrument's last `mark` and `fundingRate` (when present) at the same `instSeq = n`; apply those snapshot frames, then for live messages apply a message only if its `instSeq` is `n + 1` (then hold `n + 1`). Drop a live message at or below the held value (a duplicate). A higher value is a gap: mark the instrument syncing and send `subscribe` for it again, which delivers a fresh snapshot.
 - **New listings.** A definition implies an empty book at `instSeq` 0. Under `all`, apply the first delta of a newly listed instrument (`instSeq` 1) with no snapshot.
 - **refSeq.** Same rule against the `refSnapshot`; on a gap, subscribe to `reference` again.
 - **defSeq** under `all` or `definitions`: start from the `definitionsEnd` value. Apply a live definition or status only if its `defSeq` is the held value + 1; drop one at or below it. A gap: subscribe to the scope again.
@@ -187,6 +187,7 @@ Server to client. A new mark price, or a new open interest (the mark is then rep
 | `eventT` | `u64` | yes | Simulated time of the mark, ns. |
 | `value` | decimal | yes | Mark price, as published. |
 | `openInterest` | `u64` | no | Open interest in lots at this release. Absent for spot. |
+| `predictedFunding` | object | no | Perpetuals only: predicted next funding (`rate`, `premium`, `interest` as decimal strings, and `nextFundingT` as `u64` simulated ns). An estimate, never a settled record. |
 
 ```json
 {"type":"mark","feedSeq":"48212","releaseT":"1799056881000000000","instrument":42,"instSeq":"10","eventT":"1799056880950000000","value":"1500.123400","openInterest":"7"}
