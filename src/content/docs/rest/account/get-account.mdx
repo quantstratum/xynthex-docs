@@ -24,7 +24,7 @@ Requires an API key with the `trade` scope (`401 NotAuthorized` without a valid 
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `seq` | `u64` | yes | Input sequence of the last record included in the view (`"0"` before any). |
+| `seq` | `u64` | yes | Snapshot input sequence: the input of the account's last record in its report store (order or trigger report, fill, ADL close, liquidation record, settlement), matching WebSocket `accountSnapshot.seq` (`"0"` before any). Does not move when only marks move. |
 | `t` | `u64` | yes | Simulated timestamp of that input, ns. |
 | `positionCount` | integer | yes | Number of open positions at `seq`. |
 | `collateral` | object or null | yes | Last released collateral totals (`null` before the first view). |
@@ -35,14 +35,16 @@ Requires an API key with the `trade` scope (`401 NotAuthorized` without a valid 
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `seq` | `u64` | yes | Input that produced the collateral view. |
+| `seq` | `u64` | yes | Input that produced the collateral view; moves with the marks, matching WebSocket `collateral.seq` and [`GET /api/v1/positions`](/rest/account/list-positions/) `seq`. |
 | `t` | `u64` | yes | Simulated timestamp of the view, ns. |
 | `cash` | `i128` | yes | USDC balance in cash quanta. |
-| `xyz` | `i128` | yes | XYZ balance in base quanta. |
-| `equity` | `i128` | yes | Equity at marks (cash, XYZ at index, and unrealised PnL), quanta. |
-| `collateral` | `i128` | yes | Equity less haircuts, quanta. |
-| `im` | `i128` | yes | Initial margin requirement, quanta. |
-| `mm` | `i128` | yes | Maintenance margin requirement, quanta; below it the account is liquidated. |
+| `xyz` | `i128` | yes | XYZ balance in base quanta (`xyzQuantum`). |
+| `equity` | `i128` | yes | Equity at marks (cash, XYZ at index, and unrealised PnL), cash quanta. |
+| `collateral` | `i128` | yes | Equity less haircuts, cash quanta. |
+| `im` | `i128` | yes | Initial margin requirement, cash quanta. |
+| `mm` | `i128` | yes | Maintenance margin requirement, cash quanta; below it the account is liquidated. |
+
+**Two `seq` clocks:** compare `collateral.seq` to follow equity, margin and mark changes; compare top-level `seq` to follow orders, fills and account records.
 
 ## Errors
 

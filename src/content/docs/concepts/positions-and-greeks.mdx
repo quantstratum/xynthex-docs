@@ -25,7 +25,39 @@ Both the REST positions endpoints ([`GET /api/v1/positions`](/rest/account/list-
 - `realised` (`i128`): cumulative realised PnL, quanta
 - `fees` (`i128`): cumulative trading fees, quanta (negative for net rebates)
 - `funding` (`i128`): cumulative funding received, quanta (negative if paid)
-- `im`, `mm` (`i128`): position initial and maintenance margin under M2 (on REST rows; on WebSocket these remain in `collateral.margins`)
+- `im`, `mm` (`i128`): position initial and maintenance margin under M2, present on every REST row (`"0"` for spot and long options; absent under the scenario margin rule `xynthex-scenario-pm/1`; on WebSocket these remain in `collateral.margins`)
+
+### Two `seq` clocks
+
+[`GET /api/v1/account`](/rest/account/get-account/) returns two different sequence clocks:
+
+- **Top-level `seq`**: the input of the account's last record in its report store (order or trigger report, fill, ADL close, liquidation record, settlement), matching WebSocket `accountSnapshot.seq`. It does not advance when only mark prices change.
+- **`collateral.seq`**: the collateral view's sequence, which advances with mark prices and matches WebSocket `collateral.seq` as well as the `seq` of [`GET /api/v1/positions`](/rest/account/list-positions/) and [`GET /api/v1/positions/{positionId}`](/rest/account/get-position/).
+
+Compare `collateral.seq` to track equity, margin and mark moves; compare top-level `seq` to track orders, fills and account records.
+
+### Units reference
+
+All numeric fields are encoded as strings, never JSON numbers. A cash quantum is `10^-cashDecimals` USDC (`GET /api/v1/run`; with `cashDecimals = 6`, 1 micro-USDC).
+
+| Field | Where | Unit |
+|---|---|---|
+| `price` | `/fills` (`fill`), orders | Ticks of the instrument (`price * tick` = USDC per unit) |
+| `qty`, `cumQty`, `leaves` | `/fills`, orders | Lots |
+| `cumCash`, `fee` | `/fills` (`fill`) | Cash quanta, signed (rebate negative) |
+| `lots`, `position` | `/fills` (`adlClose`) | Lots |
+| `cash` | `/fills` (`adlClose`), `settled` | Cash quanta, signed |
+| `lots` | `/positions` | Lots, signed (`lots * lot * contractSize` = units of underlying) |
+| `entryPrice`, `mark` | `/positions` | Decimal USDC per unit of the underlying (premium per unit for an option) |
+| `basis`, `upnl`, `realised`, `fees`, `funding`, `im`, `mm` | `/positions` | Cash quanta, signed |
+| `cash`, `equity`, `collateral`, `im`, `mm` | `/account` `collateral` | Cash quanta, signed |
+| `xyz` | `/account` `collateral` | Quanta of `xyzQuantum` |
+| `price` | `/account` `settled` | Decimal USDC per unit |
+| `delta` | Greeks | Units of the underlying |
+| `gamma` | Greeks | Units of the underlying per USDC of the forward |
+| `vega`, `theta` | Greeks | USDC per volatility point (`0.01`), USDC per day |
+| `iv` | Greeks | Fraction (`0.8` = 80%) |
+| `seq`, `acctSeq`, `t` | Everywhere | Digit strings; `t` in simulated ns |
 
 ## Option Greeks (undiscounted Black 76)
 
@@ -41,7 +73,7 @@ Pricing uses **undiscounted Black 76** (no rate, no discount, no averaging) eval
 | `theta` | Time decay in USDC per day (`raw / 365`) |
 | `iv` | Implied volatility as a fraction (`0.8` = 80%); omitted at the intrinsic limit |
 | `position` | Each `unit` Greek scaled by `lots * lot * contractSize` |
-| `greeks` (totals) | Summed position-scaled option Greeks per underlying across all pages matching the query filters (futures, perpetuals and spot excluded) |
+| `greeks` (totals) | Portfolio Greeks per underlying across all pages matching the query filters: option positions' Greeks plus the linear `delta` (`lots * lot * contractSize`) of spot, future and perpetual positions (whose `gamma`, `vega` and `theta` are `0`). Pass `kind=option` for options alone; the account's `xyz` balance is not a position and is excluded. |
 
 ## ADL and liquidation closes over REST
 

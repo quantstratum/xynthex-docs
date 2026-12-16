@@ -7,6 +7,14 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.1 (2026-12-16)
+
+- **Portfolio Greeks totals**: [`GET /api/v1/positions?includeGreeks=true`](/rest/account/list-positions/) now includes the linear `delta` (`lots * lot * contractSize`) of spot, future and perpetual positions in per-underlying `greeks` totals (with `gamma`, `vega`, `theta` = `0`); pass `kind=option` for options alone.
+- **Named bad parameters and `positionId` validation**: `400 Unsupported` on `/positions`, `/positions/{positionId}` and `/fills` now includes optional `param` and `detail` fields; `kind` is accepted in any case; an invalid `positionId` format on [`GET /api/v1/positions/{positionId}`](/rest/account/get-position/) returns `400 Unsupported` (`param: "positionId"`) instead of `404`. Unknown query parameters are ignored.
+- **Per-position margins**: under M2 margin rules, every REST position row carries `im` and `mm` (`"0"` for spot and long options).
+- **Reduce-only trigger auto-cancel**: a `reduceOnly` trigger is cancelled (`ReduceOnly`) across every protocol as soon as a trade closes its position or flips it to the trigger's own side.
+- **Two `seq` clocks and units**: documented the distinction between top-level `seq` and `collateral.seq` on [`GET /api/v1/account`](/rest/account/get-account/), plus a full units reference table in [Positions and option Greeks](/concepts/positions-and-greeks/) and updated web session/cookie descriptions in [Accounts and API keys](/concepts/accounts-and-keys/).
+
 ## 1.2.0 (2026-12-16)
 
 - **REST account view and positions** (issue #38, ADR 0024): added [`GET /api/v1/account`](/rest/account/get-account/), [`GET /api/v1/positions`](/rest/account/list-positions/) (with `instrument`, `underlying`, `kind`, `positionId`/`ids` up to 200, keyset paging `limit`/`cursor`/`next`, and `includeGreeks=true`) and [`GET /api/v1/positions/{positionId}`](/rest/account/get-position/) (`404 UnknownPosition`, S1 code 34).

@@ -33,7 +33,7 @@ Generated reference: [`placeTrigger` in the OpenAPI document](/rest/openapi/oper
 | `ordType` | string | yes | Child order type: `market` or `limit`. |
 | `price` | `u128` | for `limit` | Child limit price in ticks. |
 | `tif` | string | no | Child time in force for `limit` (`gtc`, `ioc`, `fok`). |
-| `reduceOnly` | bool | no | Clip child order to reduce position only. Default `false`. |
+| `reduceOnly` | bool | no | Clip child order to reduce position only. Default `false`. Once a trade closes the position or flips it to the trigger's own side, the venue cancels the armed trigger (`triggerCancelled` with `reason: "reduceOnly"`); a trigger placed while flat waits for a position. |
 | `oco` | `u64` | no | Optional non-zero OCO group id; firing one cancels peers in the same group. |
 
 ## Response

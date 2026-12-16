@@ -12,9 +12,9 @@ Every trading identity on Xynthex is an **account**: a numeric id that owns bala
 | Kind | How it is created | Lifetime | Notes |
 |---|---|---|---|
 | Temporary (guest) | **Continue with Temporary Account (24h)** | Deleted on logout, or after 24 hours without an authenticated request to the web application (the 24 hours restart on each request) | No registration. Shown as `Guest #<account>`. Its API keys never outlive it. |
-| Google | **Continue with Google** | Persistent; the web session lasts 7 days, then sign in again | One account per Google identity. |
+| Google | **Continue with Google** | Persistent; browser session cookie lasts 7 days (survives closing the tab), then sign in again | One account per Google identity. |
 
-When a temporary account expires or logs out, the account and all of its tokens are revoked and its API keys are deleted. **Close the tab instead of logging out** if you want to return to a temporary account later.
+When a temporary account expires or logs out, the account and all of its tokens are revoked and its API keys are deleted. **Close the tab instead of logging out** if you want to return to a temporary account later: the session is a browser cookie renewed while the app is open, so reopening the app in the same browser within 24 hours returns straight to the account (a private window forgets the cookie when its last window closes; use a sign-in token then).
 
 ### Sign in again later (temporary accounts)
 
@@ -24,7 +24,7 @@ A temporary account has no password. To reconnect to it later from another brows
 2. Under **Sign in again later**, choose **Create sign-in token** and copy the token (shown once).
 3. Later, paste it in the login page's **Account token** field and press **Connect**.
 
-The sign-in token is an API key with the `trade` scope labelled `sign-in`, visible and revocable under **API Keys**. The temporary account is never deleted for idleness before that token's expiry, unless you explicitly log out. Signed in with a pasted token, the web app trades on the account while **Manage account & API keys** remains restricted to the account's own web session.
+The sign-in token is an API key with the `trade` scope labelled `sign-in`, visible and revocable under **API Keys**. The temporary account is never deleted for idleness before that token's expiry, unless you explicitly log out. Signed in with a pasted token, the web app trades on the account while **Manage account & API keys** remains restricted to the account's own web session. The login option **Remember the pasted token in this tab until it closes** stores a pasted token in tab `sessionStorage` only (survives reload, cleared on tab close; it does not affect temporary or Google cookie sessions).
 
 ## Account ids
 

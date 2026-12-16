@@ -12,7 +12,7 @@ sidebar:
 
 import Method from '../../../../components/Method.astro';
 
-Returns one open position (`PositionView`) with its collateral view's `seq` and `t`, and optional undiscounted Black 76 option Greeks. Returns `404 UnknownPosition` (S1 code `34`) when the id is unknown or the position is flat.
+Returns one open position (`PositionView`) with its collateral view's `seq` and `t`, and optional undiscounted Black 76 option Greeks. Returns `404 UnknownPosition` (S1 code `34`) when a valid id is unknown or the position is flat, and `400 Unsupported` (`param: "positionId"`) when the path parameter is not a valid position id.
 
 <Method get="/api/v1/positions/{positionId}" />
 
@@ -30,7 +30,7 @@ Requires an API key with the `trade` scope (`401 NotAuthorized` without a valid 
 
 | Name | Type | Required | Description |
 |---|---|---|---|
-| `includeGreeks` | bool | no | `true` computes and includes `greeks` for option positions; `false` by default. |
+| `includeGreeks` | bool | no | Takes `true` or `false` (default `false`). `true` computes and includes `greeks` for option positions. |
 
 ## Response
 
@@ -46,7 +46,7 @@ See [List positions](/rest/account/list-positions/) and [Positions and option Gr
 
 | HTTP | Reason | When |
 |---|---|---|
-| 400 | `Unsupported` | Invalid query parameter. |
+| 400 | `Unsupported` | Invalid `positionId` format (e.g. `abc`) or invalid query parameter (`includeGreeks`). Response includes optional `param` and `detail` fields. Unknown query parameters are ignored. |
 | 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
 | 403 | `MissingScope`, `NotExternal` | Token has only the `account` scope (`trade` required), or the account is not open in the current run. |
 | 404 | `UnknownPosition` | Position id is unknown or the position is currently flat. |
