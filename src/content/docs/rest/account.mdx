@@ -10,7 +10,7 @@ sidebar:
 
 import Method from '../../../components/Method.astro';
 
-Two read-only paths answer for the account the token belongs to. They need a token bound to a trading account (an API key or the web app's session token); there is no account parameter. Orders, positions, fills and collateral are streamed on the WebSocket [account view](/websocket/account/) and as [order entry reports](/websocket/order-entry/#reports); REST has no order entry.
+Two read-only paths answer for the account the token belongs to: open triggers and the equity curve. They need a token bound to a trading account (an API key or the web app's session token); there is no account parameter. For placing, replacing, canceling and listing orders, triggers, fills and the REST session, see [Orders and session](/rest/orders/). Positions and collateral also stream on the WebSocket [account view](/websocket/account/).
 
 ## GET /triggers
 

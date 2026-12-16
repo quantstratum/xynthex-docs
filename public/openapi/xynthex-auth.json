@@ -2,12 +2,12 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Xynthex account API",
-    "description": "The account endpoints of the Xynthex web app: sign in with Google or as a temporary guest, read the signed in account, mint the short lived token of the web app, manage personal API keys and deposit test funds.\n\n**Session.** Signing in sets the `HttpOnly` cookie `xynthex_session`; the endpoints marked with the `session` scheme read it. They are meant for the web app. A trading client uses an API key (`POST /auth/api-keys`) as the bearer token of the REST, WebSocket, FIX and SBE APIs.\n\n**Errors.** An error answer is `{\"error\": \"...\"}` with a human readable message (not the `reason` names of the trading APIs). A request body that is not the documented JSON is refused before any check, with a plain text 400, 415 or 422.",
+    "description": "The account endpoints of the Xynthex web app: sign in with Google or as a temporary guest, read the signed in account, mint the short lived token of the web app, manage personal API keys and deposit test funds.\n\n**Session.** Signing in sets the `HttpOnly` cookie `xynthex_session`; the endpoints marked with the `session` scheme read it. They are meant for the web app. A trading client uses an API key (`POST /auth/api-keys`) as the bearer token of the REST, WebSocket, FIX and SBE APIs.\n\n**API keys on the account routes.** A key has scopes: `trade` (the trading APIs) and `account` (these account routes). Sent as `Authorization: Bearer <key>`, a key with `account` reads the account, lists, creates and revokes its user's keys, deposits and changes the role and the cancel on disconnect default (the `apiKey` scheme); a key without it gets 403. A key never mints a key with a scope it lacks or a later expiry than its own, and revokes the key it calls with only with `allow_self=true`. A key minted before scopes existed is `trade` only. Every change is in the audit log, with the key that made it.\n\n**Errors.** An error answer is `{\"error\": \"...\"}` with a human readable message (not the `reason` names of the trading APIs). A request body that is not the documented JSON (an unknown field, a missing one, a wrong type, not JSON) is refused before any check with 400 `{\"error\": \"invalid body: ...\"}` naming the problem, and with 415 in the same shape without `Content-Type: application/json`. A field whose name in the answer is camelCase is also accepted under that name.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
     },
-    "version": "1.0.12"
+    "version": "1.1.4"
   },
   "servers": [
     {
@@ -330,7 +330,7 @@
           "Account"
         ],
         "summary": "The signed in account",
-        "description": "The user and trading account of the session.",
+        "description": "The user and trading account of the session, or of the API key (`account` scope).",
         "operationId": "me",
         "responses": {
           "200": {
@@ -344,7 +344,7 @@
             }
           },
           "401": {
-            "description": "No session cookie, or the session expired.",
+            "description": "No session cookie and no valid API key: the session expired, or the key is malformed, expired, revoked or not an API key.",
             "content": {
               "application/json": {
                 "schema": {
@@ -352,6 +352,32 @@
                 },
                 "example": {
                   "error": "not signed in"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key lacks the `account` scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "api key lacks the account scope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests for the account (every call with an API key counts).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "rate limited"
                 }
               }
             }
@@ -373,6 +399,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "apiKey": [
+              "account"
+            ]
           }
         ]
       }
@@ -383,7 +414,7 @@
           "Account"
         ],
         "summary": "Change the account's preferences",
-        "description": "Sets the trading role and the cancel on disconnect preference; a field left out is kept.",
+        "description": "Sets the trading role and the cancel on disconnect preference; a field left out is kept. Recorded in the audit log.",
         "operationId": "updateAccount",
         "requestBody": {
           "content": {
@@ -407,17 +438,20 @@
             }
           },
           "400": {
-            "description": "The body is not JSON: a plain text answer.",
+            "description": "The body is not JSON of this shape: an unknown field, a wrong type or not JSON, named in `error`.",
             "content": {
-              "text/plain": {
+              "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "invalid body: unknown field `cancelOnDisconect`, expected `role` or `cancel_on_disconnect` at line 1 column 20"
                 }
               }
             }
           },
           "401": {
-            "description": "No session cookie, or the session expired.",
+            "description": "No session cookie and no valid API key: the session expired, or the key is malformed, expired, revoked or not an API key.",
             "content": {
               "application/json": {
                 "schema": {
@@ -429,22 +463,41 @@
               }
             }
           },
-          "415": {
-            "description": "No `Content-Type: application/json`: a plain text answer.",
+          "403": {
+            "description": "The API key lacks the `account` scope.",
             "content": {
-              "text/plain": {
+              "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "api key lacks the account scope"
                 }
               }
             }
           },
-          "422": {
-            "description": "The body is JSON but not of the documented shape: a plain text answer.",
+          "415": {
+            "description": "No `Content-Type: application/json`.",
             "content": {
-              "text/plain": {
+              "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "invalid body: Expected request with `Content-Type: application/json`"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests for the account (every call with an API key counts).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "rate limited"
                 }
               }
             }
@@ -466,6 +519,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "apiKey": [
+              "account"
+            ]
           }
         ]
       }
@@ -542,7 +600,7 @@
           "API keys"
         ],
         "summary": "The user's API keys",
-        "description": "Every key of the user, revoked and expired ones included. Never returns a token.",
+        "description": "The user's keys not revoked, with their scopes. Never returns a token.",
         "operationId": "listApiKeys",
         "responses": {
           "200": {
@@ -556,7 +614,7 @@
             }
           },
           "401": {
-            "description": "No session cookie, or the session expired.",
+            "description": "No session cookie and no valid API key: the session expired, or the key is malformed, expired, revoked or not an API key.",
             "content": {
               "application/json": {
                 "schema": {
@@ -564,6 +622,32 @@
                 },
                 "example": {
                   "error": "not signed in"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key lacks the `account` scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "api key lacks the account scope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests for the account (every call with an API key counts).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "rate limited"
                 }
               }
             }
@@ -585,6 +669,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "apiKey": [
+              "account"
+            ]
           }
         ]
       },
@@ -593,7 +682,7 @@
           "API keys"
         ],
         "summary": "Create an API key",
-        "description": "Mints an Ed25519 signed API key: the bearer token of the REST, WebSocket, FIX and SBE APIs. The token is in this answer only; store it. A guest's key never outlives the guest account.",
+        "description": "Mints an Ed25519 signed API key: the bearer token of the REST, WebSocket, FIX and SBE APIs (`trade` scope) and of these account routes (`account` scope). The token is in this answer only; store it. A guest's key never outlives the guest account; a key minted with an API key never has a scope or a later expiry than that key. A key shorter than asked (`ttl_days` above 365, past the minting key's expiry or the guest's end) is minted with the shorter life and `capped` `true` in the answer.",
         "operationId": "createApiKey",
         "requestBody": {
           "content": {
@@ -617,7 +706,7 @@
             }
           },
           "400": {
-            "description": "The label is empty or longer than 64 characters (JSON), or the body is not JSON (plain text).",
+            "description": "The label is empty or longer than 64 characters, or the scopes are empty; or the body is not JSON of this shape (an unknown field or scope, a wrong type, not JSON), named in `error`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -626,16 +715,11 @@
                 "example": {
                   "error": "label must be 1..=64 chars"
                 }
-              },
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
               }
             }
           },
           "401": {
-            "description": "No session cookie, or the session expired.",
+            "description": "No session cookie and no valid API key: the session expired, or the key is malformed, expired, revoked or not an API key.",
             "content": {
               "application/json": {
                 "schema": {
@@ -647,22 +731,28 @@
               }
             }
           },
-          "415": {
-            "description": "No `Content-Type: application/json`: a plain text answer.",
+          "403": {
+            "description": "The API key lacks the `account` scope, or asks for a scope it lacks.",
             "content": {
-              "text/plain": {
+              "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "a key cannot mint a scope it lacks"
                 }
               }
             }
           },
-          "422": {
-            "description": "The body is JSON but not of the documented shape: a plain text answer.",
+          "415": {
+            "description": "No `Content-Type: application/json`.",
             "content": {
-              "text/plain": {
+              "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "invalid body: Expected request with `Content-Type: application/json`"
                 }
               }
             }
@@ -697,6 +787,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "apiKey": [
+              "account"
+            ]
           }
         ]
       }
@@ -707,7 +802,7 @@
           "API keys"
         ],
         "summary": "Revoke an API key",
-        "description": "Revokes one of the user's keys at once on every trading API.",
+        "description": "Revokes one of the user's keys at once on every trading API: the open WebSocket, FIX and SBE sessions authenticated with it close with the reason `NotAuthorized:revoked`, and it stays refused after the venue's run restarts.",
         "operationId": "revokeApiKey",
         "parameters": [
           {
@@ -717,6 +812,15 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "allow_self",
+            "in": "query",
+            "description": "Revoke the key this request is authenticated with: without it, that\nis refused (409), so a script cannot lock itself out by mistake.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -732,7 +836,7 @@
             }
           },
           "401": {
-            "description": "No session cookie, or the session expired.",
+            "description": "No session cookie and no valid API key: the session expired, or the key is malformed, expired, revoked or not an API key.",
             "content": {
               "application/json": {
                 "schema": {
@@ -740,6 +844,19 @@
                 },
                 "example": {
                   "error": "not signed in"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key lacks the `account` scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "api key lacks the account scope"
                 }
               }
             }
@@ -753,6 +870,32 @@
                 },
                 "example": {
                   "error": "api key not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request is authenticated with that key and `allow_self=true` is not set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "this request is authenticated with that key; pass allow_self=true to revoke it"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests for the account (every call with an API key counts).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "rate limited"
                 }
               }
             }
@@ -774,6 +917,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "apiKey": [
+              "account"
+            ]
           }
         ]
       }
@@ -784,7 +932,7 @@
           "Account"
         ],
         "summary": "Deposit test funds",
-        "description": "Adds cash and base (XYZ) quanta to the trading account in the current run. Both amounts are non negative, at least one positive, each at most 10^15.",
+        "description": "Adds cash and base (XYZ) quanta to the trading account in the current run. Both amounts are non negative, at least one positive, each at most 10^15. Recorded in the audit log.",
         "operationId": "deposit",
         "requestBody": {
           "content": {
@@ -808,7 +956,7 @@
             }
           },
           "400": {
-            "description": "An amount is negative or above the limit, or both are zero (JSON); or the body is not JSON (plain text).",
+            "description": "An amount is negative or above the limit, or both are zero; or the body is not JSON of this shape (an unknown field such as `amount`, a wrong type, not JSON), named in `error`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -817,16 +965,11 @@
                 "example": {
                   "error": "deposit must be positive"
                 }
-              },
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
               }
             }
           },
           "401": {
-            "description": "No session cookie, or the session expired.",
+            "description": "No session cookie and no valid API key: the session expired, or the key is malformed, expired, revoked or not an API key.",
             "content": {
               "application/json": {
                 "schema": {
@@ -838,22 +981,28 @@
               }
             }
           },
-          "415": {
-            "description": "No `Content-Type: application/json`: a plain text answer.",
+          "403": {
+            "description": "The API key lacks the `account` scope.",
             "content": {
-              "text/plain": {
+              "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "api key lacks the account scope"
                 }
               }
             }
           },
-          "422": {
-            "description": "The body is JSON but not of the documented shape: a plain text answer.",
+          "415": {
+            "description": "No `Content-Type: application/json`.",
             "content": {
-              "text/plain": {
+              "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/AuthError"
+                },
+                "example": {
+                  "error": "invalid body: Expected request with `Content-Type: application/json`"
                 }
               }
             }
@@ -888,6 +1037,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "apiKey": [
+              "account"
+            ]
           }
         ]
       }
@@ -981,6 +1135,13 @@
             "$ref": "#/components/schemas/AccountRole",
             "description": "Role encoded in the token."
           },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeyScope"
+            },
+            "description": "What the key may do (issue #25): `trade` (the REST, WebSocket, FIX\nand SBE APIs) and `account` (the account routes with the key as\nbearer). A key minted before scopes existed is `trade` only."
+          },
           "expires_at": {
             "type": "integer",
             "format": "int64",
@@ -1020,7 +1181,7 @@
       },
       "CreateApiKeyBody": {
         "type": "object",
-        "description": "A new API key.",
+        "description": "A new API key; an unknown field is refused (400).",
         "required": [
           "label"
         ],
@@ -1037,10 +1198,21 @@
           "ttl_days": {
             "type": "integer",
             "format": "int64",
-            "description": "Lifetime in days, clamped to 1 hour to 365 days; default 90.",
+            "description": "Lifetime in days, clamped to 1 hour to 365 days; default 90. A key\nminted with an API key never outlives that key, nor a guest's its\nguest account: the answer's `capped` says when the key is shorter\nthan asked. Also accepted as `ttlDays`.",
             "minimum": 0
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeyScope"
+            },
+            "description": "What the key may do; default `[\"trade\"]`. A key minted with an API\nkey has no scope that key lacks.",
+            "example": [
+              "trade"
+            ]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "CreatedApiKey": {
         "type": "object",
@@ -1049,7 +1221,8 @@
           "key",
           "token",
           "senderCompId",
-          "endpoints"
+          "endpoints",
+          "capped"
         ],
         "properties": {
           "key": {
@@ -1067,6 +1240,10 @@
           "endpoints": {
             "$ref": "#/components/schemas/PublicEndpoints",
             "description": "Where the trading APIs are."
+          },
+          "capped": {
+            "type": "boolean",
+            "description": "The key ends before the lifetime asked (`ttl_days`, or the\ndefault 90 days): above 365 days, past the expiry of the API key\nthat minted it, or past a guest account's end. `key.expires_at`\nis the expiry it has."
           }
         }
       },
@@ -1104,7 +1281,7 @@
       },
       "DepositBody": {
         "type": "object",
-        "description": "A deposit; an amount left out is 0.",
+        "description": "A deposit; an amount left out is 0, an unknown field is refused (400).",
         "properties": {
           "cash": {
             "type": "integer",
@@ -1116,7 +1293,8 @@
             "format": "int64",
             "description": "Base (XYZ), quanta."
           }
-        }
+        },
+        "additionalProperties": false
       },
       "GatewayToken": {
         "type": "object",
@@ -1163,6 +1341,14 @@
             "example": "ok"
           }
         }
+      },
+      "KeyScope": {
+        "type": "string",
+        "description": "What a key may do: `trade` (the REST, WebSocket, FIX and SBE APIs) or `account` (the account routes with the key as bearer).",
+        "enum": [
+          "trade",
+          "account"
+        ]
       },
       "LoggedOut": {
         "type": "object",
@@ -1258,7 +1444,7 @@
       },
       "UpdateAccountBody": {
         "type": "object",
-        "description": "The preferences to change; a field left out is kept.",
+        "description": "The preferences to change; a field left out is kept, an unknown one is\nrefused (400).",
         "properties": {
           "role": {
             "$ref": "#/components/schemas/AccountRole",
@@ -1266,9 +1452,10 @@
           },
           "cancel_on_disconnect": {
             "type": "boolean",
-            "description": "Cancel the account's orders when its session disconnects."
+            "description": "Cancel the account's orders when its session disconnects. Also\naccepted as `cancelOnDisconnect`, its name in the answer."
           }
-        }
+        },
+        "additionalProperties": false
       },
       "UserKind": {
         "type": "string",
@@ -1352,6 +1539,11 @@
       }
     },
     "securitySchemes": {
+      "apiKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An API key (`POST /auth/api-keys`) with the `account` scope, as `Authorization: Bearer <key>`. The scheme's role is the scope it needs."
+      },
       "session": {
         "type": "apiKey",
         "in": "cookie",

@@ -1,11 +1,11 @@
 ---
 title: "curl"
-description: "Read the REST API from the command line with curl and jq: run status, instruments, books, trades, candles, marks, funding and account data."
+description: "Use the REST API from the command line with curl and jq: run status, instruments, books, trades, candles, marks, funding, account data and order entry."
 sidebar:
   order: 7
 ---
 
-The [REST API](/rest/overview/) is read only: reference data, market data, run status and account data. Orders go through WebSocket, FIX or SBE. This guide uses `curl` and `jq`.
+The [REST API](/rest/overview/) covers reference data, market data, run status, account data and order entry over HTTPS. This guide uses `curl` and `jq`.
 
 ~~~bash
 export XYNTHEX_TOKEN='paste-the-token-here'
@@ -13,7 +13,7 @@ API=https://xynthex.quantstratum.com/api/v1
 AUTH="Authorization: Bearer $XYNTHEX_TOKEN"
 ~~~
 
-Every endpoint except `/status` needs the token. Errors are `{"reason":"<name>"}` with an HTTP status; see [Errors](/concepts/errors/#rest-errors).
+Every endpoint except `/status` and `/openapi.json` needs the token. Errors are `{"reason":"<name>"}` with an HTTP status; see [Errors](/concepts/errors/#rest-errors).
 
 ## Run status
 
@@ -135,6 +135,32 @@ curl -s -H "$AUTH" $API/triggers | jq -c '.triggers[]'
 ~~~
 
 These answer 403 `NotExternal` while the account is not open in the current run; see [Runs and sessions](/concepts/runs-and-sessions/#accounts-in-a-new-run). Balances, positions and open orders are on the WebSocket account view.
+
+## Orders
+
+Order writes require an API key with the `orders` scope and use a dedicated REST order session per account; see [Orders and session](/rest/orders/).
+
+~~~bash
+# Place a post-only limit buy order (price in ticks, qty in lots)
+curl -s -X POST "$API/orders" \
+  -H "$AUTH" -H "Content-Type: application/json" \
+  -d "{\"clOrdId\":\"1001\",\"instrument\":$PERP,\"side\":\"buy\",\"qty\":\"1\",\"ordType\":\"limit\",\"price\":\"10000\",\"tif\":\"gtc\",\"postOnly\":true}" \
+  | jq '{outcome, orderId, status, leaves}'
+
+# List open orders across all sessions of the account
+curl -s -H "$AUTH" "$API/orders" | jq -c '.orders[]'
+
+# Replace price and quantity by client order id
+curl -s -X PUT "$API/client-orders/1001" \
+  -H "$AUTH" -H "Content-Type: application/json" \
+  -d '{"price":"10050","qty":"2"}' | jq '{outcome, orderId, status}'
+
+# Cancel by client order id
+curl -s -X DELETE -H "$AUTH" "$API/client-orders/1001" | jq '{outcome, status}'
+
+# Mass cancel all open orders of your REST session (add ?triggers=true to include triggers)
+curl -s -X DELETE -H "$AUTH" "$API/orders" | jq '{outcome, orders, triggersCancelled}'
+~~~
 
 ## Handling errors
 

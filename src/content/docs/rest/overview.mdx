@@ -7,10 +7,10 @@ sidebar:
 
 import { Tabs, TabItem, Aside } from '@astrojs/starlight/components';
 
-The REST API answers read-only queries: the run's status, reference data, books, recent trades, candles and the token's own account views. It has no order entry.
+The REST API covers both read-only queries (run status, reference data, books, recent trades, candles, equity and fills) and full order entry (placing, replacing, canceling and mass-canceling orders and conditional triggers through a dedicated REST session per account).
 
-<Aside type="note" title="Looking to place orders?">
-Orders require a trading session over a persistent connection. Use [WebSocket order entry](/websocket/order-entry/), [FIX 4.4 order entry](/fix/order-entry/) or [SBE order entry](/sbe/order-entry/), or start with one of the [official client libraries](/guides/overview/) (Rust, Python, Go, C++, JavaScript).
+<Aside type="tip" title="Placing orders over REST or streaming gateways">
+Use [`POST /api/v1/orders`](/rest/orders/#post-orders) for stateless HTTPS order entry with idempotency by `clOrdId`. For streaming market data and lowest-latency execution, use [WebSocket](/websocket/order-entry/), [FIX 4.4](/fix/order-entry/) or [SBE](/sbe/order-entry/).
 </Aside>
 
 ## Base URL
@@ -22,8 +22,8 @@ https://xynthex.quantstratum.com/api/v1
 | Item | Value |
 |---|---|
 | Transport | HTTPS (TLS), port 443 |
-| Methods | `GET` |
-| Request body | None |
+| Methods | `GET`, `POST`, `PUT`, `DELETE` |
+| Request body | `application/json`, UTF-8 for `POST` and `PUT` order/trigger operations; none for `GET` and `DELETE` |
 | Response body | `application/json`, UTF-8. Every success and every error carrying a reason is a JSON object. |
 | Versioning | The major version is the path prefix `/api/v1`. Within v1 the server may add fields to a response; a client must ignore fields it does not know. Enumerated values may gain new names; keep an unknown name as unknown rather than failing. |
 
@@ -37,13 +37,27 @@ https://xynthex.quantstratum.com/api/v1
 | GET | `/instruments/{id}` | token | One instrument definition | [Instruments](/rest/instruments/#get-instrumentsid) | [`getInstrument`](/rest/openapi/operations/getinstrument/) |
 | GET | `/reference` | token | Index, forwards, open fixings, settlements | [Reference data](/rest/reference-data/#get-reference) | [`getReference`](/rest/openapi/operations/getreference/) |
 | GET | `/marks` | token | Last mark and open interest per instrument | [Reference data](/rest/reference-data/#get-marks) | [`listMarks`](/rest/openapi/operations/listmarks/) |
-| GET | `/funding/{id}` | token | Last funding record of a perpetual | [Reference data](/rest/reference-data/#get-fundingid) | [`getFunding`](/rest/openapi/operations/getfunding/) |
+| GET | `/funding/{id}` | token | Last funding and predicted funding of a perpetual | [Reference data](/rest/reference-data/#get-fundingid) | [`getFunding`](/rest/openapi/operations/getfunding/) |
 | GET | `/book/{id}` | token | Full depth order book snapshot | [Order book](/rest/book/) | [`getBook`](/rest/openapi/operations/getbook/) |
 | GET | `/trades/{id}` | token | Most recent trades, newest first | [Trades](/rest/trades/) | [`listTrades`](/rest/openapi/operations/listtrades/) |
 | GET | `/candles/{symbol or id}` | token | OHLCV candles of an instrument | [Candles and history](/rest/candles/#get-candleskey) | [`getCandles`](/rest/openapi/operations/getcandles/) |
 | GET | `/index` | token | Candles of the XYZ index | [Candles and history](/rest/candles/#get-index) | [`getIndexCandles`](/rest/openapi/operations/getindexcandles/) |
 | GET | `/triggers` | account token | The account's open trigger orders | [Account](/rest/account/#get-triggers) | [`listTriggers`](/rest/openapi/operations/listtriggers/) |
 | GET | `/equity` | account token | The account's equity curve | [Account](/rest/account/#get-equity) | [`getEquity`](/rest/openapi/operations/getequity/) |
+| GET | `/orders` | account token | The account's open orders | [Orders and session](/rest/orders/#get-orders) | [`listOrders`](/rest/openapi/operations/listorders/) |
+| POST | `/orders` | account token (`orders`) | Place a limit or market order | [Orders and session](/rest/orders/#post-orders) | [`placeOrder`](/rest/openapi/operations/placeorder/) |
+| DELETE | `/orders` | account token (`orders`) | Mass cancel REST session orders (and optionally triggers) | [Orders and session](/rest/orders/#delete-orders-mass-cancel) | [`massCancel`](/rest/openapi/operations/masscancel/) |
+| GET | `/orders/{orderId}` | account token | One order and its reports | [Orders and session](/rest/orders/#get-ordersorderid) | [`getOrder`](/rest/openapi/operations/getorder/) |
+| PUT | `/orders/{orderId}` | account token (`orders`) | Replace price and quantity | [Orders and session](/rest/orders/#put-ordersorderid) | [`replaceOrder`](/rest/openapi/operations/replaceorder/) |
+| DELETE | `/orders/{orderId}` | account token (`orders`) | Cancel an order by venue id | [Orders and session](/rest/orders/#delete-ordersorderid) | [`cancelOrder`](/rest/openapi/operations/cancelorder/) |
+| GET | `/client-orders/{clOrdId}` | account token | One REST order by `clOrdId` | [Orders and session](/rest/orders/#get-client-ordersclordid) | [`getOrderByClientId`](/rest/openapi/operations/getorderbyclientid/) |
+| PUT | `/client-orders/{clOrdId}` | account token (`orders`) | Replace a REST order by `clOrdId` | [Orders and session](/rest/orders/#put-client-ordersclordid) | [`replaceOrderByClientId`](/rest/openapi/operations/replaceorderbyclientid/) |
+| DELETE | `/client-orders/{clOrdId}` | account token (`orders`) | Cancel a REST order by `clOrdId` | [Orders and session](/rest/orders/#delete-client-ordersclordid) | [`cancelOrderByClientId`](/rest/openapi/operations/cancelorderbyclientid/) |
+| POST | `/triggers` | account token (`orders`) | Place a stop, stop-limit or take-profit trigger | [Orders and session](/rest/orders/#post-triggers) | [`placeTrigger`](/rest/openapi/operations/placetrigger/) |
+| DELETE | `/triggers/{clOrdId}` | account token (`orders`) | Cancel a REST trigger by `clOrdId` | [Orders and session](/rest/orders/#delete-triggersclordid) | [`cancelTrigger`](/rest/openapi/operations/canceltrigger/) |
+| GET | `/fills` | account token | Paginated fills of the account | [Orders and session](/rest/orders/#get-fills) | [`listFills`](/rest/openapi/operations/listfills/) |
+| GET | `/session` | account token | Inspect the account's REST order session | [Orders and session](/rest/orders/#get-session) | [`getOrderSession`](/rest/openapi/operations/getordersession/) |
+| DELETE | `/session` | account token (`orders`) | Close the account's REST order session | [Orders and session](/rest/orders/#delete-session) | [`closeOrderSession`](/rest/openapi/operations/closeordersession/) |
 | GET | `/openapi.json` | none | This API's OpenAPI 3.1 document | [OpenAPI](#openapi) | [`getOpenApi`](/rest/openapi/operations/getopenapi/) |
 
 ## OpenAPI

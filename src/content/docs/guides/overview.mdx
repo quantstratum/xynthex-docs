@@ -23,7 +23,7 @@ QuantStratum maintains five official client libraries for Xynthex, plus a [curl 
 
 - **Single Ed25519 API key**: create one token in **Account > API Keys** on [xynthex.quantstratum.com](https://xynthex.quantstratum.com) and pass it to REST, WebSocket, FIX 4.4, SBE Market Data and SBE Order Entry.
 - **Exact numeric model**: prices (`Ticks` / `Uint128`), quantities (`Lots` / `u64`), signed positions (`i64`), cash balances (`Quanta` / `Int128`) and scaled decimals (`Dec128`) avoid binary float rounding.
-- **Order entry across three protocols**: REST `/api/v1` is read only; use any client's WebSocket, FIX 4.4 or SBE Order Entry module to place, replace and cancel orders and triggers.
+- **Order entry across every gateway**: place, replace and cancel orders and triggers over [REST](/rest/orders/), WebSocket, FIX 4.4 or SBE Order Entry. (The `v0.1.0` official SDK `RestClient` modules wrap the read-only endpoints; use WebSocket, FIX 4.4 or SBE in the SDKs or direct HTTPS calls for REST order entry.)
 
 ## Language guides
 
@@ -33,5 +33,5 @@ QuantStratum maintains five official client libraries for Xynthex, plus a [curl 
   <LinkCard title="Go (xynthex-go)" description="Context-aware, stdlib-first Go clients with race-tested session handling." href="/guides/go/" />
   <LinkCard title="C++ (xynthex-cpp)" description="ISO C++23 RAII clients over OpenSSL 3 with std::expected error handling." href="/guides/cpp/" />
   <LinkCard title="JavaScript / TypeScript (xynthex-js)" description="Zero-dependency Node.js 26+ ESM clients using native fetch, WebSocket and BigInt." href="/guides/javascript/" />
-  <LinkCard title="curl" description="Read-only REST queries from the shell with curl and jq." href="/guides/curl/" />
+  <LinkCard title="curl" description="REST market data, account queries and order entry from the shell with curl and jq." href="/guides/curl/" />
 </CardGrid>

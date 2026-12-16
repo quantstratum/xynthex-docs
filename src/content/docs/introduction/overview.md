@@ -48,7 +48,7 @@ On the public venue a run lasts 1,200 seconds of simulated time (20 minutes at `
 
 | Interface | Use |
 |---|---|
-| REST | Reference data, books, trades, marks, funding, candles and run status. Read only: there is no order entry over REST. |
+| REST | Reference data, books, trades, marks, funding, candles, run status, fills, and order/trigger entry over HTTPS. |
 | WebSocket | Streaming market data, order entry and the account view on one JSON protocol. |
 | FIX 4.4 | Order entry and execution reports over TLS. |
 | SBE | Binary order entry over FIXP, and binary market data. |

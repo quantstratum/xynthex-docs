@@ -12,7 +12,7 @@ All public endpoints are on one host, `xynthex.quantstratum.com`, and every one 
 | Gateway | Endpoint | Transport | Authentication | Carries |
 |---|---|---|---|---|
 | Web application | `https://xynthex.quantstratum.com` | HTTPS, port 443 | Google sign-in or temporary account (cookie) | Trading UI, account management, API keys |
-| REST API | `https://xynthex.quantstratum.com/api/v1` | HTTPS, port 443 | `Authorization: Bearer <token>` (`/api/v1/status` and `/api/v1/openapi.json` are public) | Reference data, books, trades, marks, funding, candles, run status. No order entry |
+| REST API | `https://xynthex.quantstratum.com/api/v1` | HTTPS, port 443 | `Authorization: Bearer <token>` (`/api/v1/status` and `/api/v1/openapi.json` are public) | Reference data, books, trades, marks, funding, candles, run status, fills, and order/trigger entry |
 | WebSocket API | `wss://xynthex.quantstratum.com/ws` | WebSocket over TLS, port 443, JSON text frames | `token` in the first frame, `hello` | Market data, order entry, account view |
 | FIX 4.4 | `xynthex.quantstratum.com:9878` | FIX 4.4 over TLS | `Username (553)` = account id, `Password (554)` = token | Order entry, execution reports, report recovery |
 | SBE order entry | `xynthex.quantstratum.com:9879` | SBE 1.0 over FIXP, TLS | FIXP `Credentials`: account, cancel on disconnect, token | Order entry, execution reports, report recovery |
