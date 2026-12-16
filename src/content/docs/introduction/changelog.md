@@ -7,6 +7,16 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.4 (2026-12-16)
+
+- **Runs lifecycle documentation and notices**: documented default run length, what resets vs carries over at each new run (balances reset to opening funds plus deposits; positions, orders, triggers and fills clear; candles and API keys persist), why no series expires inside a run (series whose `08:00 UTC` expiry falls in the run window are not listed), and per-run instrument id renumbering ([Runs and sessions](/concepts/runs-and-sessions/)). The web's "New run started" notice and login page reflect the balance reset.
+- **Web sealing summary**: the rPnL tile color now matches the rounded value (losses under half a cent no longer render `0.00` in red).
+
+## 1.2.3 (2026-12-16)
+
+- **Named 400 errors on REST order routes**: every `400` on REST order and trigger routes now includes optional `param` and `detail` fields while keeping `outcome` and `reason` unchanged, returning the order answer shape on write routes (`reports: []` for malformed JSON or schema errors). Enum values (`side`, `ordType`, `tif`, `source`, `op`) are accepted in any case, and non-numeric order or client path ids return JSON `400` ([REST overview](/rest/overview/#errors)).
+- **Web terminal**: Positions panel columns fit at 1054 px with horizontal scroll for wider tables, ticket state restores after a position Close, "Realized this run" falls back to open positions' `rPnL net` when fills are absent, and the TP/SL form names invalid fields (such as off-tick prices).
+
 ## 1.2.2 (2026-12-16)
 
 - **Web Positions panel and rPnL net**: the web terminal's Positions panel reads average entry (`entryPrice`), uPnL and realized PnL directly from the WebSocket `collateral.positions` view (with fills derivation as fallback) and labels the realized PnL column **rPnL net** (`realised` minus `fees`, before funding; see [Positions and option Greeks](/concepts/positions-and-greeks/)).

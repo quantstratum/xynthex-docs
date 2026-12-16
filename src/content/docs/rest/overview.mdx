@@ -138,7 +138,7 @@ The venue publishes market data in **releases**: at each release the feed's view
 
 ## Errors
 
-An error answer is a JSON object with one field, `reason`:
+An error without reports is a JSON object with `reason`:
 
 ```json
 {"reason":"UnknownInstrument"}
@@ -146,10 +146,18 @@ An error answer is a JSON object with one field, `reason`:
 
 `reason` is a stable name, sometimes followed by `:` and a detail (`IngressFull:hub`). Match on the part before the colon.
 
+On `GET /api/v1/positions`, `/positions/{positionId}`, `/fills`, `/orders/{orderId}` and `/client-orders/{clOrdId}`, an invalid query or path parameter returns `400 Unsupported` with two optional fields: `param` (the parameter or path id) and `detail` (what it expects, for humans):
+
+```json
+{"reason":"Unsupported","param":"limit","detail":"1 to 1000"}
+```
+
+On order and trigger write routes (`POST /orders`, `DELETE /orders`, `PUT`/`DELETE` `/orders/{orderId}` and `/client-orders/{clOrdId}`, `POST /triggers`, `DELETE /triggers/{clOrdId}`), every `400` uses the order answer shape (`outcome: "rejected"`, `reason`, optional `param` and `detail`, and `reports`: `[edgeReject]` when refused by the edge, or `[]` for invalid JSON, missing/unknown fields, wrong types, or non-`u64` path ids; `param` is `"body"` when the body is not a JSON object). Enum values (`side`, `ordType`, `tif`, `source`, `op`) are accepted in any case, while prices and levels must be integer tick digit strings (never decimals).
+
 | HTTP | `reason` | Meaning | Retry |
 |---|---|---|---|
-| 400 | `Unsupported` | A query parameter is invalid or out of range (`tf`, `limit`, `from`, `to`, `segment`). | No; fix the request |
-| 400 | none (plain text body) | A path id that is not a `u32` (for example `/book/abc`). | No |
+| 400 | `Unsupported` (or edge reject reason) | Invalid query, body or path parameter; positions, fills and order routes include `param` and `detail`. | No; fix the request |
+| 400 | none (plain text body) | An instrument path id that is not a `u32` (for example `/book/abc`). | No |
 | 401 | `NotAuthorized` | Missing, malformed, expired or revoked token. | No; renew the token |
 | 403 | `NotExternal` | An account path called with a token that has no trading account view. | No |
 | 404 | `UnknownInstrument` | The instrument id or symbol is not in your feed (or, for candles, not in the history store either). | No |
@@ -181,7 +189,7 @@ Responses allow only the exchange's own web origin (`Access-Control-Allow-Origin
 
 ## Runs
 
-Xynthex operates in **runs**. Each run has a `runId` and moves through the phases `starting`, `live`, `sealing` and `ended` ([`GET /status`](/rest/run/status/)). When a run ends the server restarts with a new `runId`; sequence numbers (`feedSeq`, `instSeq`, `defSeq`, `refSeq`) start again. Instrument ids are assigned per run: key stored data by `symbol`, which `/candles` accepts in place of an id.
+Xynthex operates in **runs** (about 20 minutes each by default). Each run has a `runId` and moves through `starting`, `live`, `sealing` and `ended` ([`GET /status`](/rest/run/status/)). At each new run, prices and the simulated clock carry on while each account's balances reset to its starting funds plus deposits and all positions, orders, triggers and sequence numbers start fresh; no expiry falls inside a run. Instrument ids are renumbered per run: match instruments by `symbol` and re-read [`GET /api/v1/instruments`](/rest/instruments/list-instruments/). See [Runs and sessions](/concepts/runs-and-sessions/).
 
 ## Example
 
