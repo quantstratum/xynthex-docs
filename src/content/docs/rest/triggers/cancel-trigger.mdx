@@ -1,0 +1,105 @@
+---
+title: "Cancel trigger"
+description: "DELETE /api/v1/triggers/{clOrdId}: cancel an open trigger of your REST session by clOrdId."
+eyebrow: "REST API / TRIGGERS"
+sidebar:
+  label: "/triggers/{clOrdId}"
+  badge:
+    text: DELETE
+    variant: danger
+  order: 3
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Cancels an open trigger belonging to your REST session by its `clOrdId`. A trigger owned by another session returns `NotOwner`; one that is not open returns `UnknownTrigger`.
+
+<Method delete="/api/v1/triggers/{clOrdId}" />
+
+Generated reference: [`cancelTrigger` in the OpenAPI document](/rest/openapi/operations/canceltrigger/).
+
+## Path parameters
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `clOrdId` | `u64` | yes | Your trigger client id in the REST session. |
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `outcome` | string | yes | `accepted` (`200`), `pending` (`202`) or `rejected` (`400` / `422`). |
+| `reason` | string | no | Rejection reason when `outcome` is `rejected`. |
+| `orderId` | `u64` | no | Venue order id once known. |
+| `clOrdId` | `u64` | no | Client order id. |
+| `triggerId` | `u64` | no | Venue trigger id (for trigger requests). |
+| `status` | string | no | `new`, `partiallyFilled`, `filled`, `cancelled` or `rejected`. |
+| `cumQty` | `u64` | no | Lots filled so far. |
+| `leaves` | `u64` | no | Remaining open lots. |
+| `reports` | array | yes | Reports produced by the input, in order (`orderAccepted`, `fill`, `orderDone`, `orderReplaced`, `triggerAccepted`, `triggerCancelled`, or rejections). |
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 400 | `Unsupported`, `UnknownOrderRef` | Malformed JSON body, invalid parameter, or unknown `clOrdId` in your REST session. |
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 403 | `MissingScope`, `NotExternal` | Token lacks the `orders` scope, or the account is not open in the run. |
+| 404 | `UnknownInstrument`, `UnknownOrder` | Unknown instrument id, or order id not found. |
+| 409 | `DuplicateClOrdId` | `clOrdId` reused with a different request body. |
+| 422 | `PostOnlyWouldCross`, `ReduceOnlyWouldIncrease`, `InsufficientCollateral`, `BookRefused`, `NotOwner` | Venue rejected the order or action; see `reports` for details. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded; retry after backoff. |
+| 503 | `IngressFull`, `RunEnded:sealing`, `RunEnded` | Venue queue full or run ended. |
+
+## Examples
+
+<Tabs syncKey="lang">
+  <TabItem label="curl">
+```bash
+curl -s -X DELETE https://xynthex.quantstratum.com/api/v1/triggers/2001 \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```
+  </TabItem>
+  <TabItem label="Rust">
+```rust
+use xynthex_rs::rest::RestClient;
+use xynthex_rs::types::DEFAULT_REST_ORIGIN;
+
+let client = RestClient::new(DEFAULT_REST_ORIGIN, Some(&token))?;
+let ans = client.cancel_trigger(2001).await?;
+```
+  </TabItem>
+  <TabItem label="Python">
+```python
+from xynthex import RestClient
+
+async with RestClient(token=token) as client:
+    ans = await client.cancel_trigger(2001)
+```
+  </TabItem>
+  <TabItem label="Go">
+```go
+import "github.com/quantstratum/xynthex-go/rest"
+
+client := rest.NewClient(rest.WithToken(token))
+ans, err := client.CancelTrigger(ctx, 2001)
+```
+  </TabItem>
+  <TabItem label="TypeScript">
+```ts
+import { RestClient } from "@quantstratum/xynthex";
+
+const client = new RestClient({ token });
+const ans = await client.cancelTrigger(2001n);
+```
+  </TabItem>
+  <TabItem label="C++">
+```cpp
+#include <xynthex/rest.hpp>
+
+auto client = xynthex::RestClient::https("xynthex.quantstratum.com", 443, token);
+auto ans = client.cancel_trigger(2001);
+```
+  </TabItem>
+</Tabs>

@@ -20,7 +20,7 @@ Xynthex follows semantic versioning for its public protocols. Within a protocol 
 
 ## 1.1.0 (2026-12-15)
 
-- **REST order entry**: `POST /api/v1/orders`, `GET /api/v1/orders`, `DELETE /api/v1/orders` (mass cancel), `GET`/`PUT`/`DELETE /api/v1/orders/{orderId}`, `GET`/`PUT`/`DELETE /api/v1/client-orders/{clOrdId}`, `POST /api/v1/triggers`, `DELETE /api/v1/triggers/{clOrdId}`, `GET /api/v1/fills`, and `GET`/`DELETE /api/v1/session` ([Orders and session](/rest/orders/)).
+- **REST order entry**: `POST /api/v1/orders`, `GET /api/v1/orders`, `DELETE /api/v1/orders` (mass cancel), `GET`/`PUT`/`DELETE /api/v1/orders/{orderId}`, `GET`/`PUT`/`DELETE /api/v1/client-orders/{clOrdId}`, `POST /api/v1/triggers`, `DELETE /api/v1/triggers/{clOrdId}`, `GET /api/v1/fills`, and `GET`/`DELETE /api/v1/session` ([Place order](/rest/orders/place-order/)).
 - **Order flags and mass cancel on every gateway**: `postOnly`, `reduceOnly` on plain orders, and mass cancel across REST, WebSocket, FIX 4.4 and SBE.
 - **FIX trigger OCO groups**: one-cancels-other grouping for conditional trigger orders over FIX 4.4.
 - **Scoped API keys and revocation**: API keys carry explicit scopes, and revoking a key closes its active sessions.

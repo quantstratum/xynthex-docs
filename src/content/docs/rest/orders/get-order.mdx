@@ -1,0 +1,113 @@
+---
+title: "Get order by id"
+description: "GET /api/v1/orders/{orderId}: inspect one order of the account and its stored reports."
+eyebrow: "REST API / ORDERS"
+sidebar:
+  label: "/orders/{orderId}"
+  badge:
+    text: GET
+    variant: success
+  order: 4
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Returns one order of the account (any session) while open, together with its reports kept in the account's report store (oldest first, up to 1,000; the last report holds the final state once done).
+
+<Method get="/api/v1/orders/{orderId}" />
+
+Generated reference: [`getOrder` in the OpenAPI document](/rest/openapi/operations/getorder/).
+
+## Path parameters
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `orderId` | `u64` | yes | Venue order id. |
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `order` | object or null | yes | Current open `OpenOrder`, or `null` once filled or cancelled. |
+| `reports` | array | yes | Stored reports for this order, oldest first (at most 1,000). |
+
+```json title="200 OK · response.json"
+{
+  "order": {
+    "orderId": "42",
+    "clOrdId": "1001",
+    "session": 3,
+    "instrument": 1,
+    "side": "buy",
+    "price": "10000",
+    "leaves": "5",
+    "cumQty": "0",
+    "status": "new"
+  },
+  "reports": []
+}
+```
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 400 | `Unsupported` | Invalid path or query parameter. |
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 403 | `NotExternal` | Account is not open in the current run. |
+| 404 | `UnknownOrder` | Order id or `clOrdId` not found. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded. |
+| 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded` | Account view unavailable or run ended. |
+
+## Examples
+
+<Tabs syncKey="lang">
+  <TabItem label="curl">
+```bash
+curl -s https://xynthex.quantstratum.com/api/v1/orders/42 \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```
+  </TabItem>
+  <TabItem label="Rust">
+```rust
+use xynthex_rs::rest::RestClient;
+use xynthex_rs::types::DEFAULT_REST_ORIGIN;
+
+let client = RestClient::new(DEFAULT_REST_ORIGIN, Some(&token))?;
+let view = client.order_by_id(42).await?;
+```
+  </TabItem>
+  <TabItem label="Python">
+```python
+from xynthex import RestClient
+
+async with RestClient(token=token) as client:
+    view = await client.order_by_id(42)
+```
+  </TabItem>
+  <TabItem label="Go">
+```go
+import "github.com/quantstratum/xynthex-go/rest"
+
+client := rest.NewClient(rest.WithToken(token))
+view, err := client.OrderByID(ctx, 42)
+```
+  </TabItem>
+  <TabItem label="TypeScript">
+```ts
+import { RestClient } from "@quantstratum/xynthex";
+
+const client = new RestClient({ token });
+const view = await client.orderById(42n);
+```
+  </TabItem>
+  <TabItem label="C++">
+```cpp
+#include <xynthex/rest.hpp>
+
+auto client = xynthex::RestClient::https("xynthex.quantstratum.com", 443, token);
+auto view = client.order_by_id(42);
+```
+  </TabItem>
+</Tabs>

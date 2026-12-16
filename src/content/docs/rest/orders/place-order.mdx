@@ -1,0 +1,202 @@
+---
+title: "Place order"
+description: "POST /api/v1/orders: place a limit or market order over REST with optional postOnly, reduceOnly and idempotency by clOrdId."
+eyebrow: "REST API / ORDERS"
+sidebar:
+  label: "/orders"
+  badge:
+    text: POST
+    variant: tip
+  order: 1
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Places a limit or market order through your account's dedicated REST session (opened automatically on the first order request) and answers once the venue has processed it, returning every report produced by that input.
+
+<Method post="/api/v1/orders" />
+
+Generated reference: [`placeOrder` in the OpenAPI document](/rest/openapi/operations/placeorder/).
+
+<Aside type="note">
+Repeating `POST /api/v1/orders` with the same `clOrdId` and the same body returns the original response with header `Idempotency-Replayed: true`. Reusing a `clOrdId` with a different body returns `409 DuplicateClOrdId`. Requires the `orders` token scope.
+</Aside>
+
+## Request body
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `clOrdId` | `u64` | yes | Non-zero client order id, unique in your REST session for the run. |
+| `instrument` | `u32` | yes | Instrument id of the current run. |
+| `side` | string | yes | `buy` or `sell`. |
+| `qty` | `u64` | yes | Quantity in lots. |
+| `ordType` | string | yes | `limit` or `market`. |
+| `price` | `u128` | for `limit` | Limit price in integer ticks. Omit for `market`. |
+| `tif` | string | no | Limit time in force: `gtc` (default), `ioc` or `fok`. Omit for `market`. |
+| `postOnly` | bool | no | Limit only: reject with `PostOnlyWouldCross` instead of crossing the book. Default `false`. |
+| `reduceOnly` | bool | no | Only reduce an existing position; reject with `ReduceOnlyWouldIncrease` otherwise. Default `false`. |
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `outcome` | string | yes | `accepted` (`200`), `pending` (`202`) or `rejected` (`400` / `422`). |
+| `reason` | string | no | Rejection reason when `outcome` is `rejected`. |
+| `orderId` | `u64` | no | Venue order id once known. |
+| `clOrdId` | `u64` | no | Client order id. |
+| `triggerId` | `u64` | no | Venue trigger id (for trigger requests). |
+| `status` | string | no | `new`, `partiallyFilled`, `filled`, `cancelled` or `rejected`. |
+| `cumQty` | `u64` | no | Lots filled so far. |
+| `leaves` | `u64` | no | Remaining open lots. |
+| `reports` | array | yes | Reports produced by the input, in order (`orderAccepted`, `fill`, `orderDone`, `orderReplaced`, `triggerAccepted`, `triggerCancelled`, or rejections). |
+
+```json title="200 OK · response.json"
+{
+  "outcome": "accepted",
+  "orderId": "42",
+  "clOrdId": "1001",
+  "status": "new",
+  "cumQty": "0",
+  "leaves": "5",
+  "reports": [
+    {
+      "type": "orderAccepted",
+      "orderId": "42",
+      "clOrdId": "1001",
+      "instrument": 1,
+      "side": "buy",
+      "price": "10000",
+      "qty": "5"
+    }
+  ]
+}
+```
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 400 | `Unsupported`, `UnknownOrderRef` | Malformed JSON body, invalid parameter, or unknown `clOrdId` in your REST session. |
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 403 | `MissingScope`, `NotExternal` | Token lacks the `orders` scope, or the account is not open in the run. |
+| 404 | `UnknownInstrument`, `UnknownOrder` | Unknown instrument id, or order id not found. |
+| 409 | `DuplicateClOrdId` | `clOrdId` reused with a different request body. |
+| 422 | `PostOnlyWouldCross`, `ReduceOnlyWouldIncrease`, `InsufficientCollateral`, `BookRefused`, `NotOwner` | Venue rejected the order or action; see `reports` for details. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded; retry after backoff. |
+| 503 | `IngressFull`, `RunEnded:sealing`, `RunEnded` | Venue queue full or run ended. |
+
+## Examples
+
+<Tabs syncKey="lang">
+  <TabItem label="curl">
+```bash
+curl -s -X POST https://xynthex.quantstratum.com/api/v1/orders \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "clOrdId": "1001",
+    "instrument": 1,
+    "side": "buy",
+    "qty": "5",
+    "ordType": "limit",
+    "price": "10000",
+    "tif": "gtc",
+    "postOnly": true
+  }'
+```
+  </TabItem>
+  <TabItem label="Rust">
+```rust
+use xynthex_rs::rest::{NewOrderBody, RestClient};
+use xynthex_rs::types::{DEFAULT_REST_ORIGIN, Lots, OrderType, Side, Ticks, Tif};
+
+let client = RestClient::new(DEFAULT_REST_ORIGIN, Some(&token))?;
+let ans = client
+    .place_order(&NewOrderBody {
+        cl_ord_id: 1001,
+        instrument: 1,
+        side: Side::Buy,
+        qty: Lots(5),
+        ord_type: OrderType::Limit,
+        price: Some(Ticks(10_000)),
+        tif: Some(Tif::Gtc),
+        post_only: true,
+        reduce_only: false,
+    })
+    .await?;
+```
+  </TabItem>
+  <TabItem label="Python">
+```python
+from xynthex import RestClient
+
+async with RestClient(token=token) as client:
+    ans = await client.place_order(
+        cl_ord_id=1001,
+        instrument=1,
+        side="buy",
+        qty=5,
+        ord_type="limit",
+        price=10000,
+        tif="gtc",
+        post_only=True,
+    )
+```
+  </TabItem>
+  <TabItem label="Go">
+```go
+import (
+    "github.com/quantstratum/xynthex-go/rest"
+    "github.com/quantstratum/xynthex-go/types"
+)
+
+client := rest.NewClient(rest.WithToken(token))
+price := types.Uint128FromUint64(10000)
+ans, err := client.PlaceOrder(ctx, rest.NewOrderBody{
+    ClOrdID:    1001,
+    Instrument: 1,
+    Side:       "buy",
+    Qty:        5,
+    OrdType:    "limit",
+    Price:      &price,
+    Tif:        "gtc",
+    PostOnly:   true,
+})
+```
+  </TabItem>
+  <TabItem label="TypeScript">
+```ts
+import { RestClient } from "@quantstratum/xynthex";
+
+const client = new RestClient({ token });
+const ans = await client.placeOrder({
+  clOrdId: 1001n,
+  instrument: 1,
+  side: "buy",
+  qty: 5n,
+  ordType: "limit",
+  price: 10000n,
+  tif: "gtc",
+  postOnly: true,
+});
+```
+  </TabItem>
+  <TabItem label="C++">
+```cpp
+#include <xynthex/rest.hpp>
+
+auto client = xynthex::RestClient::https("xynthex.quantstratum.com", 443, token);
+auto ans = client.place_order(xynthex::NewOrderBody{
+    .cl_ord_id = 1001,
+    .instrument = 1,
+    .side = xynthex::Side::Buy,
+    .qty = 5,
+    .ord_type = xynthex::OrdType::Limit,
+    .price = xynthex::Uint128::from_u64(10000),
+    .tif = xynthex::TimeInForce::Gtc,
+    .post_only = true,
+});
+```
+  </TabItem>
+</Tabs>

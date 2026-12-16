@@ -13,17 +13,17 @@ QuantStratum maintains five official client libraries for Xynthex, plus a [curl 
 
 | Client | Language | Release | Distribution | Guide |
 |---|---|---|---|---|
-| [`xynthex-rs`](https://github.com/quantstratum/xynthex-rs) | Rust 1.100.1+ (edition 2024) | `v0.1.0` | [crates.io (`xynthex-rs`)](https://crates.io/crates/xynthex-rs) | [Rust](/guides/rust/) |
-| [`xynthex-py`](https://github.com/quantstratum/xynthex-py) | Python 3.13+ (async) | `v0.1.0` | [PyPI (`xynthex`)](https://pypi.org/project/xynthex/) | [Python](/guides/python/) |
-| [`xynthex-go`](https://github.com/quantstratum/xynthex-go) | Go 1.27+ | `v0.1.0` | [pkg.go.dev (`github.com/quantstratum/xynthex-go`)](https://pkg.go.dev/github.com/quantstratum/xynthex-go) | [Go](/guides/go/) |
-| [`xynthex-cpp`](https://github.com/quantstratum/xynthex-cpp) | ISO C++23 (CMake) | `v0.1.0` | [GitHub Release (`FetchContent`)](https://github.com/quantstratum/xynthex-cpp/releases/tag/v0.1.0) | [C++](/guides/cpp/) |
-| [`xynthex-js`](https://github.com/quantstratum/xynthex-js) | TypeScript / Node.js 26+ | `v0.1.0` | [GitHub Release (`@quantstratum/xynthex`)](https://github.com/quantstratum/xynthex-js/releases/tag/v0.1.0) (npm publish pending) | [JavaScript](/guides/javascript/) |
+| [`xynthex-rs`](https://github.com/quantstratum/xynthex-rs) | Rust 1.100.1+ (edition 2024) | `v0.2.0` | [crates.io (`xynthex-rs`)](https://crates.io/crates/xynthex-rs) | [Rust](/guides/rust/) |
+| [`xynthex-py`](https://github.com/quantstratum/xynthex-py) | Python 3.13+ (async) | `v0.2.0` | [PyPI (`xynthex`)](https://pypi.org/project/xynthex/) | [Python](/guides/python/) |
+| [`xynthex-go`](https://github.com/quantstratum/xynthex-go) | Go 1.27+ | `v0.2.0` | [pkg.go.dev (`github.com/quantstratum/xynthex-go`)](https://pkg.go.dev/github.com/quantstratum/xynthex-go) | [Go](/guides/go/) |
+| [`xynthex-cpp`](https://github.com/quantstratum/xynthex-cpp) | ISO C++23 (CMake) | `v0.2.0` | [GitHub Release (`FetchContent`)](https://github.com/quantstratum/xynthex-cpp/releases/tag/v0.2.0) | [C++](/guides/cpp/) |
+| [`xynthex-js`](https://github.com/quantstratum/xynthex-js) | TypeScript / Node.js 26+ | `v0.2.0` | [GitHub Release (`@quantstratum/xynthex`)](https://github.com/quantstratum/xynthex-js/releases/tag/v0.2.0) (npm publish pending) | [JavaScript](/guides/javascript/) |
 
 ## Shared guarantees
 
 - **Single Ed25519 API key**: create one token in **Account > API Keys** on [xynthex.quantstratum.com](https://xynthex.quantstratum.com) and pass it to REST, WebSocket, FIX 4.4, SBE Market Data and SBE Order Entry.
 - **Exact numeric model**: prices (`Ticks` / `Uint128`), quantities (`Lots` / `u64`), signed positions (`i64`), cash balances (`Quanta` / `Int128`) and scaled decimals (`Dec128`) avoid binary float rounding.
-- **Order entry across every gateway**: place, replace and cancel orders and triggers over [REST](/rest/orders/), WebSocket, FIX 4.4 or SBE Order Entry. (The `v0.1.0` official SDK `RestClient` modules wrap the read-only endpoints; use WebSocket, FIX 4.4 or SBE in the SDKs or direct HTTPS calls for REST order entry.)
+- **Order entry across every gateway**: place, replace, cancel and mass-cancel orders and triggers over [REST](/rest/orders/place-order/), WebSocket, FIX 4.4 or SBE Order Entry. Every `v0.2.0` client includes full REST order entry support for Xynthex `v1.1.4`.
 
 ## Language guides
 

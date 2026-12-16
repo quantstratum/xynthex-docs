@@ -1,0 +1,101 @@
+---
+title: "Close REST session"
+description: "DELETE /api/v1/session: close your account's REST order session and trigger cancel-on-disconnect if enabled."
+eyebrow: "REST API / SESSION"
+sidebar:
+  label: "/session"
+  badge:
+    text: DELETE
+    variant: danger
+  order: 2
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Closes your account's REST order session (`logout`) once in-flight commands complete. When `cod` is `on` (the default), the venue cancels all resting orders and triggers owned by that REST session. The next order write opens a fresh session.
+
+<Method delete="/api/v1/session" />
+
+Generated reference: [`closeOrderSession` in the OpenAPI document](/rest/openapi/operations/closeordersession/).
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `session` | `u32` or null | yes | Closed session id, or `null` if none was open. |
+| `cod` | string or null | yes | Cancel-on-disconnect mode of the closed session. |
+| `closed` | bool | no | `true` once the close has been pushed. |
+
+```json title="200 OK · response.json"
+{
+  "session": 3,
+  "cod": "on",
+  "closed": true
+}
+```
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 400 | `Unsupported`, `UnknownOrderRef` | Malformed JSON body, invalid parameter, or unknown `clOrdId` in your REST session. |
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 403 | `MissingScope`, `NotExternal` | Token lacks the `orders` scope, or the account is not open in the run. |
+| 404 | `UnknownInstrument`, `UnknownOrder` | Unknown instrument id, or order id not found. |
+| 409 | `DuplicateClOrdId` | `clOrdId` reused with a different request body. |
+| 422 | `PostOnlyWouldCross`, `ReduceOnlyWouldIncrease`, `InsufficientCollateral`, `BookRefused`, `NotOwner` | Venue rejected the order or action; see `reports` for details. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded; retry after backoff. |
+| 503 | `IngressFull`, `RunEnded:sealing`, `RunEnded` | Venue queue full or run ended. |
+
+## Examples
+
+<Tabs syncKey="lang">
+  <TabItem label="curl">
+```bash
+curl -s -X DELETE https://xynthex.quantstratum.com/api/v1/session \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```
+  </TabItem>
+  <TabItem label="Rust">
+```rust
+use xynthex_rs::rest::RestClient;
+use xynthex_rs::types::DEFAULT_REST_ORIGIN;
+
+let client = RestClient::new(DEFAULT_REST_ORIGIN, Some(&token))?;
+let res = client.close_session().await?;
+```
+  </TabItem>
+  <TabItem label="Python">
+```python
+from xynthex import RestClient
+
+async with RestClient(token=token) as client:
+    res = await client.close_session()
+```
+  </TabItem>
+  <TabItem label="Go">
+```go
+import "github.com/quantstratum/xynthex-go/rest"
+
+client := rest.NewClient(rest.WithToken(token))
+res, err := client.CloseSession(ctx)
+```
+  </TabItem>
+  <TabItem label="TypeScript">
+```ts
+import { RestClient } from "@quantstratum/xynthex";
+
+const client = new RestClient({ token });
+const res = await client.closeSession();
+```
+  </TabItem>
+  <TabItem label="C++">
+```cpp
+#include <xynthex/rest.hpp>
+
+auto client = xynthex::RestClient::https("xynthex.quantstratum.com", 443, token);
+auto res = client.close_session();
+```
+  </TabItem>
+</Tabs>

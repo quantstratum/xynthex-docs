@@ -1,0 +1,117 @@
+---
+title: "Cancel order by id"
+description: "DELETE /api/v1/orders/{orderId}: cancel an open order of the account by its venue order id."
+eyebrow: "REST API / ORDERS"
+sidebar:
+  label: "/orders/{orderId}"
+  badge:
+    text: DELETE
+    variant: danger
+  order: 6
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Cancels an open order of the account by its venue `orderId`. Works for orders belonging to your REST session as well as orders from your WebSocket, FIX or SBE sessions.
+
+<Method delete="/api/v1/orders/{orderId}" />
+
+Generated reference: [`cancelOrder` in the OpenAPI document](/rest/openapi/operations/cancelorder/).
+
+## Path parameters
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `orderId` | `u64` | yes | Venue order id. |
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `outcome` | string | yes | `accepted` (`200`), `pending` (`202`) or `rejected` (`400` / `422`). |
+| `reason` | string | no | Rejection reason when `outcome` is `rejected`. |
+| `orderId` | `u64` | no | Venue order id once known. |
+| `clOrdId` | `u64` | no | Client order id. |
+| `triggerId` | `u64` | no | Venue trigger id (for trigger requests). |
+| `status` | string | no | `new`, `partiallyFilled`, `filled`, `cancelled` or `rejected`. |
+| `cumQty` | `u64` | no | Lots filled so far. |
+| `leaves` | `u64` | no | Remaining open lots. |
+| `reports` | array | yes | Reports produced by the input, in order (`orderAccepted`, `fill`, `orderDone`, `orderReplaced`, `triggerAccepted`, `triggerCancelled`, or rejections). |
+
+```json title="200 OK · response.json"
+{
+  "outcome": "accepted",
+  "orderId": "42",
+  "clOrdId": "1001",
+  "status": "cancelled",
+  "cumQty": "0",
+  "leaves": "0",
+  "reports": []
+}
+```
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 400 | `Unsupported`, `UnknownOrderRef` | Malformed JSON body, invalid parameter, or unknown `clOrdId` in your REST session. |
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 403 | `MissingScope`, `NotExternal` | Token lacks the `orders` scope, or the account is not open in the run. |
+| 404 | `UnknownInstrument`, `UnknownOrder` | Unknown instrument id, or order id not found. |
+| 409 | `DuplicateClOrdId` | `clOrdId` reused with a different request body. |
+| 422 | `PostOnlyWouldCross`, `ReduceOnlyWouldIncrease`, `InsufficientCollateral`, `BookRefused`, `NotOwner` | Venue rejected the order or action; see `reports` for details. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded; retry after backoff. |
+| 503 | `IngressFull`, `RunEnded:sealing`, `RunEnded` | Venue queue full or run ended. |
+
+## Examples
+
+<Tabs syncKey="lang">
+  <TabItem label="curl">
+```bash
+curl -s -X DELETE https://xynthex.quantstratum.com/api/v1/orders/42 \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```
+  </TabItem>
+  <TabItem label="Rust">
+```rust
+use xynthex_rs::rest::RestClient;
+use xynthex_rs::types::DEFAULT_REST_ORIGIN;
+
+let client = RestClient::new(DEFAULT_REST_ORIGIN, Some(&token))?;
+let ans = client.cancel_order_by_id(42).await?;
+```
+  </TabItem>
+  <TabItem label="Python">
+```python
+from xynthex import RestClient
+
+async with RestClient(token=token) as client:
+    ans = await client.cancel_order_by_id(42)
+```
+  </TabItem>
+  <TabItem label="Go">
+```go
+import "github.com/quantstratum/xynthex-go/rest"
+
+client := rest.NewClient(rest.WithToken(token))
+ans, err := client.CancelOrderByID(ctx, 42)
+```
+  </TabItem>
+  <TabItem label="TypeScript">
+```ts
+import { RestClient } from "@quantstratum/xynthex";
+
+const client = new RestClient({ token });
+const ans = await client.cancelOrderById(42n);
+```
+  </TabItem>
+  <TabItem label="C++">
+```cpp
+#include <xynthex/rest.hpp>
+
+auto client = xynthex::RestClient::https("xynthex.quantstratum.com", 443, token);
+auto ans = client.cancel_order_by_id(42);
+```
+  </TabItem>
+</Tabs>

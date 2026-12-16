@@ -1,0 +1,117 @@
+---
+title: "List open orders"
+description: "GET /api/v1/orders: list all open orders across every session of the account."
+eyebrow: "REST API / ORDERS"
+sidebar:
+  label: "/orders"
+  badge:
+    text: GET
+    variant: success
+  order: 2
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Returns all open orders of the token's account across every session (web, WebSocket, FIX 4.4, SBE and REST), ordered by venue `orderId`. The `session` field identifies the owning session.
+
+<Method get="/api/v1/orders" />
+
+Generated reference: [`listOrders` in the OpenAPI document](/rest/openapi/operations/listorders/).
+
+## Response
+
+Returns `{ "orders": OpenOrder[] }`. Each element:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `orderId` | `u64` | yes | Venue order id. |
+| `clOrdId` | `u64` | yes | Client order id in its owning session. |
+| `session` | `u32` | yes | Owning order session id. |
+| `instrument` | `u32` | yes | Instrument id. |
+| `side` | string | yes | `buy` or `sell`. |
+| `price` | `u128` | yes | Limit price in ticks. |
+| `leaves` | `u64` | yes | Remaining open lots. |
+| `cumQty` | `u64` | yes | Lots filled so far. |
+| `status` | string | yes | `new` or `partiallyFilled`. |
+
+```json title="200 OK · response.json"
+{
+  "orders": [
+    {
+      "orderId": "42",
+      "clOrdId": "1001",
+      "session": 3,
+      "instrument": 1,
+      "side": "buy",
+      "price": "10000",
+      "leaves": "5",
+      "cumQty": "0",
+      "status": "new"
+    }
+  ]
+}
+```
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 400 | `Unsupported` | Invalid path or query parameter. |
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 403 | `NotExternal` | Account is not open in the current run. |
+| 404 | `UnknownOrder` | Order id or `clOrdId` not found. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded. |
+| 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded` | Account view unavailable or run ended. |
+
+## Examples
+
+<Tabs syncKey="lang">
+  <TabItem label="curl">
+```bash
+curl -s https://xynthex.quantstratum.com/api/v1/orders \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```
+  </TabItem>
+  <TabItem label="Rust">
+```rust
+use xynthex_rs::rest::RestClient;
+use xynthex_rs::types::DEFAULT_REST_ORIGIN;
+
+let client = RestClient::new(DEFAULT_REST_ORIGIN, Some(&token))?;
+let open = client.orders().await?;
+```
+  </TabItem>
+  <TabItem label="Python">
+```python
+from xynthex import RestClient
+
+async with RestClient(token=token) as client:
+    open_orders = await client.orders()
+```
+  </TabItem>
+  <TabItem label="Go">
+```go
+import "github.com/quantstratum/xynthex-go/rest"
+
+client := rest.NewClient(rest.WithToken(token))
+open, err := client.Orders(ctx)
+```
+  </TabItem>
+  <TabItem label="TypeScript">
+```ts
+import { RestClient } from "@quantstratum/xynthex";
+
+const client = new RestClient({ token });
+const { orders } = await client.orders();
+```
+  </TabItem>
+  <TabItem label="C++">
+```cpp
+#include <xynthex/rest.hpp>
+
+auto client = xynthex::RestClient::https("xynthex.quantstratum.com", 443, token);
+auto open = client.orders();
+```
+  </TabItem>
+</Tabs>

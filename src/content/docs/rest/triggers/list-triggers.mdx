@@ -1,0 +1,109 @@
+---
+title: "List triggers"
+description: "GET /api/v1/triggers: list all open stop, stop-limit and take-profit trigger orders of the account."
+eyebrow: "REST API / TRIGGERS"
+sidebar:
+  label: "/triggers"
+  badge:
+    text: GET
+    variant: success
+  order: 1
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Returns all open conditional trigger orders across every session of the account, ordered by `triggerId`.
+
+<Method get="/api/v1/triggers" />
+
+Generated reference: [`listTriggers` in the OpenAPI document](/rest/openapi/operations/listtriggers/).
+
+## Response
+
+Returns `{ "triggers": TriggerRow[] }`. Each trigger carries `triggerId`, `clOrdId`, `instrument`, `side`, `qty`, `source`, `op`, `level`, `ordType`, `price`, `tif`, `reduceOnly` and `oco`.
+
+```json title="200 OK · response.json"
+{
+  "triggers": [
+    {
+      "triggerId": "7",
+      "clOrdId": "2001",
+      "instrument": 1,
+      "side": "sell",
+      "qty": "5",
+      "source": "mark",
+      "op": "atOrBelow",
+      "level": "9500",
+      "ordType": "market",
+      "price": "0",
+      "tif": "",
+      "reduceOnly": true,
+      "oco": "0"
+    }
+  ]
+}
+```
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 400 | `Unsupported` | Invalid path or query parameter. |
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 403 | `NotExternal` | Account is not open in the current run. |
+| 404 | `UnknownOrder` | Order id or `clOrdId` not found. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded. |
+| 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded` | Account view unavailable or run ended. |
+
+## Examples
+
+<Tabs syncKey="lang">
+  <TabItem label="curl">
+```bash
+curl -s https://xynthex.quantstratum.com/api/v1/triggers \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```
+  </TabItem>
+  <TabItem label="Rust">
+```rust
+use xynthex_rs::rest::RestClient;
+use xynthex_rs::types::DEFAULT_REST_ORIGIN;
+
+let client = RestClient::new(DEFAULT_REST_ORIGIN, Some(&token))?;
+let trigs = client.triggers().await?;
+```
+  </TabItem>
+  <TabItem label="Python">
+```python
+from xynthex import RestClient
+
+async with RestClient(token=token) as client:
+    trigs = await client.triggers()
+```
+  </TabItem>
+  <TabItem label="Go">
+```go
+import "github.com/quantstratum/xynthex-go/rest"
+
+client := rest.NewClient(rest.WithToken(token))
+trigs, err := client.Triggers(ctx)
+```
+  </TabItem>
+  <TabItem label="TypeScript">
+```ts
+import { RestClient } from "@quantstratum/xynthex";
+
+const client = new RestClient({ token });
+const { triggers } = await client.triggers();
+```
+  </TabItem>
+  <TabItem label="C++">
+```cpp
+#include <xynthex/rest.hpp>
+
+auto client = xynthex::RestClient::https("xynthex.quantstratum.com", 443, token);
+auto trigs = client.triggers();
+```
+  </TabItem>
+</Tabs>

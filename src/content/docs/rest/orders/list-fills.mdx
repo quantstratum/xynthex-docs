@@ -1,0 +1,109 @@
+---
+title: "List fills"
+description: "GET /api/v1/fills: paginated fills across every session of the account, ordered by acctSeq."
+eyebrow: "REST API / ORDERS"
+sidebar:
+  label: "/fills"
+  badge:
+    text: GET
+    variant: success
+  order: 10
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Returns fills of every session of the token's account, oldest first, from the account's report store (up to the last 100,000 reports of the run). Page forward using `from = through + 1` until `through` reaches `latest`.
+
+<Method get="/api/v1/fills" />
+
+Generated reference: [`listFills` in the OpenAPI document](/rest/openapi/operations/listfills/).
+
+## Query parameters
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `from` | `u64` | no | Starting store position (`acctSeq`), default `1`. |
+| `limit` | integer | no | Maximum fills returned, `1` to `1,000` (default `1,000`). |
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `fills` | array | yes | Account fills, oldest first, matching WebSocket `fill` reports. |
+| `through` | `u64` | yes | Last store position read; request next page with `from = through + 1`. |
+| `latest` | `u64` | yes | Latest store position available. |
+| `oldest` | `u64` | no | Oldest position still kept, set when `from` asked for an evicted position. |
+
+```json title="200 OK · response.json"
+{
+  "fills": [],
+  "through": "120",
+  "latest": "120"
+}
+```
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 400 | `Unsupported` | Invalid path or query parameter. |
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 403 | `NotExternal` | Account is not open in the current run. |
+| 404 | `UnknownOrder` | Order id or `clOrdId` not found. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded. |
+| 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded` | Account view unavailable or run ended. |
+
+## Examples
+
+<Tabs syncKey="lang">
+  <TabItem label="curl">
+```bash
+curl -s "https://xynthex.quantstratum.com/api/v1/fills?from=1&limit=100" \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```
+  </TabItem>
+  <TabItem label="Rust">
+```rust
+use xynthex_rs::rest::RestClient;
+use xynthex_rs::types::DEFAULT_REST_ORIGIN;
+
+let client = RestClient::new(DEFAULT_REST_ORIGIN, Some(&token))?;
+let page = client.fills(Some(1), Some(100)).await?;
+```
+  </TabItem>
+  <TabItem label="Python">
+```python
+from xynthex import RestClient
+
+async with RestClient(token=token) as client:
+    page = await client.fills(from_seq=1, limit=100)
+```
+  </TabItem>
+  <TabItem label="Go">
+```go
+import "github.com/quantstratum/xynthex-go/rest"
+
+client := rest.NewClient(rest.WithToken(token))
+from := uint64(1)
+limit := uint32(100)
+page, err := client.Fills(ctx, &rest.FillsQuery{From: &from, Limit: &limit})
+```
+  </TabItem>
+  <TabItem label="TypeScript">
+```ts
+import { RestClient } from "@quantstratum/xynthex";
+
+const client = new RestClient({ token });
+const page = await client.fills({ from: 1n, limit: 100 });
+```
+  </TabItem>
+  <TabItem label="C++">
+```cpp
+#include <xynthex/rest.hpp>
+
+auto client = xynthex::RestClient::https("xynthex.quantstratum.com", 443, token);
+auto page = client.fills(1, 100);
+```
+  </TabItem>
+</Tabs>

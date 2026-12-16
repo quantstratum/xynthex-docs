@@ -1,0 +1,195 @@
+---
+title: "Place trigger"
+description: "POST /api/v1/triggers: place a conditional stop, stop-limit or take-profit trigger order over REST."
+eyebrow: "REST API / TRIGGERS"
+sidebar:
+  label: "/triggers"
+  badge:
+    text: POST
+    variant: tip
+  order: 2
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Arms a conditional trigger order in your REST session. When `source` (`last`, `mark` or `index`) reaches `level` from the `op` side, the venue fires the child order with the same `clOrdId`. Idempotent by `clOrdId`.
+
+<Method post="/api/v1/triggers" />
+
+Generated reference: [`placeTrigger` in the OpenAPI document](/rest/openapi/operations/placetrigger/).
+
+## Request body
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `clOrdId` | `u64` | yes | Non-zero client id for the trigger and its child order, unique in your REST session. |
+| `instrument` | `u32` | yes | Instrument id. |
+| `side` | string | yes | Child order side: `buy` or `sell`. |
+| `qty` | `u64` | yes | Child order quantity in lots. |
+| `source` | string | yes | Watched price: `last`, `mark` or `index`. |
+| `op` | string | yes | Condition: `atOrAbove` or `atOrBelow`. |
+| `level` | `u128` | yes | Trigger price level in ticks. |
+| `ordType` | string | yes | Child order type: `market` or `limit`. |
+| `price` | `u128` | for `limit` | Child limit price in ticks. |
+| `tif` | string | no | Child time in force for `limit` (`gtc`, `ioc`, `fok`). |
+| `reduceOnly` | bool | no | Clip child order to reduce position only. Default `false`. |
+| `oco` | `u64` | no | Optional non-zero OCO group id; firing one cancels peers in the same group. |
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `outcome` | string | yes | `accepted` (`200`), `pending` (`202`) or `rejected` (`400` / `422`). |
+| `reason` | string | no | Rejection reason when `outcome` is `rejected`. |
+| `orderId` | `u64` | no | Venue order id once known. |
+| `clOrdId` | `u64` | no | Client order id. |
+| `triggerId` | `u64` | no | Venue trigger id (for trigger requests). |
+| `status` | string | no | `new`, `partiallyFilled`, `filled`, `cancelled` or `rejected`. |
+| `cumQty` | `u64` | no | Lots filled so far. |
+| `leaves` | `u64` | no | Remaining open lots. |
+| `reports` | array | yes | Reports produced by the input, in order (`orderAccepted`, `fill`, `orderDone`, `orderReplaced`, `triggerAccepted`, `triggerCancelled`, or rejections). |
+
+```json title="200 OK · response.json"
+{
+  "outcome": "accepted",
+  "triggerId": "7",
+  "clOrdId": "2001",
+  "reports": []
+}
+```
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 400 | `Unsupported`, `UnknownOrderRef` | Malformed JSON body, invalid parameter, or unknown `clOrdId` in your REST session. |
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 403 | `MissingScope`, `NotExternal` | Token lacks the `orders` scope, or the account is not open in the run. |
+| 404 | `UnknownInstrument`, `UnknownOrder` | Unknown instrument id, or order id not found. |
+| 409 | `DuplicateClOrdId` | `clOrdId` reused with a different request body. |
+| 422 | `PostOnlyWouldCross`, `ReduceOnlyWouldIncrease`, `InsufficientCollateral`, `BookRefused`, `NotOwner` | Venue rejected the order or action; see `reports` for details. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded; retry after backoff. |
+| 503 | `IngressFull`, `RunEnded:sealing`, `RunEnded` | Venue queue full or run ended. |
+
+## Examples
+
+<Tabs syncKey="lang">
+  <TabItem label="curl">
+```bash
+curl -s -X POST https://xynthex.quantstratum.com/api/v1/triggers \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "clOrdId": "2001",
+    "instrument": 1,
+    "side": "sell",
+    "qty": "5",
+    "source": "mark",
+    "op": "atOrBelow",
+    "level": "9500",
+    "ordType": "market",
+    "reduceOnly": true
+  }'
+```
+  </TabItem>
+  <TabItem label="Rust">
+```rust
+use xynthex_rs::rest::{PlaceTriggerBody, RestClient};
+use xynthex_rs::types::{DEFAULT_REST_ORIGIN, Lots, OrderType, Side, Ticks, TriggerOp, TriggerSource};
+
+let client = RestClient::new(DEFAULT_REST_ORIGIN, Some(&token))?;
+let ans = client
+    .place_trigger(&PlaceTriggerBody {
+        cl_ord_id: 2001,
+        instrument: 1,
+        side: Side::Sell,
+        qty: Lots(5),
+        source: TriggerSource::Mark,
+        op: TriggerOp::AtOrBelow,
+        level: Ticks(9_500),
+        ord_type: OrderType::Market,
+        price: None,
+        tif: None,
+        reduce_only: true,
+        oco: None,
+    })
+    .await?;
+```
+  </TabItem>
+  <TabItem label="Python">
+```python
+from xynthex import RestClient
+
+async with RestClient(token=token) as client:
+    ans = await client.place_trigger(
+        cl_ord_id=2001,
+        instrument=1,
+        side="sell",
+        qty=5,
+        source="mark",
+        op="atOrBelow",
+        level=9500,
+        ord_type="market",
+        reduce_only=True,
+    )
+```
+  </TabItem>
+  <TabItem label="Go">
+```go
+import (
+    "github.com/quantstratum/xynthex-go/rest"
+    "github.com/quantstratum/xynthex-go/types"
+)
+
+client := rest.NewClient(rest.WithToken(token))
+ans, err := client.PlaceTrigger(ctx, rest.PlaceTriggerBody{
+    ClOrdID:    2001,
+    Instrument: 1,
+    Side:       "sell",
+    Qty:        5,
+    Source:     "mark",
+    Op:         "atOrBelow",
+    Level:      types.Uint128FromUint64(9500),
+    OrdType:    "market",
+    ReduceOnly: true,
+})
+```
+  </TabItem>
+  <TabItem label="TypeScript">
+```ts
+import { RestClient } from "@quantstratum/xynthex";
+
+const client = new RestClient({ token });
+const ans = await client.placeTrigger({
+  clOrdId: 2001n,
+  instrument: 1,
+  side: "sell",
+  qty: 5n,
+  source: "mark",
+  op: "atOrBelow",
+  level: 9500n,
+  ordType: "market",
+  reduceOnly: true,
+});
+```
+  </TabItem>
+  <TabItem label="C++">
+```cpp
+#include <xynthex/rest.hpp>
+
+auto client = xynthex::RestClient::https("xynthex.quantstratum.com", 443, token);
+auto ans = client.place_trigger(xynthex::PlaceTriggerBody{
+    .cl_ord_id = 2001,
+    .instrument = 1,
+    .side = xynthex::Side::Sell,
+    .qty = 5,
+    .source = xynthex::TriggerSource::Mark,
+    .op = xynthex::TriggerOp::AtOrBelow,
+    .level = xynthex::Uint128::from_u64(9500),
+    .ord_type = xynthex::OrdType::Market,
+    .reduce_only = true,
+});
+```
+  </TabItem>
+</Tabs>

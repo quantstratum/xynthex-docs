@@ -1,0 +1,96 @@
+---
+title: "Get order by client id"
+description: "GET /api/v1/client-orders/{clOrdId}: inspect an order of your REST session by its client order id."
+eyebrow: "REST API / ORDERS"
+sidebar:
+  label: "/client-orders/{clOrdId}"
+  badge:
+    text: GET
+    variant: success
+  order: 7
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Returns the order placed by your REST session with this `clOrdId` (including a fired trigger's child order) together with its stored reports.
+
+<Method get="/api/v1/client-orders/{clOrdId}" />
+
+Generated reference: [`getOrderByClientId` in the OpenAPI document](/rest/openapi/operations/getorderbyclientid/).
+
+## Path parameters
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `clOrdId` | `u64` | yes | Your client order id in the REST session. |
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `order` | object or null | yes | Current open `OpenOrder`, or `null` once done. |
+| `reports` | array | yes | Stored reports for this order, oldest first (at most 1,000). |
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 400 | `Unsupported` | Invalid path or query parameter. |
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 403 | `NotExternal` | Account is not open in the current run. |
+| 404 | `UnknownOrder` | Order id or `clOrdId` not found. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded. |
+| 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded` | Account view unavailable or run ended. |
+
+## Examples
+
+<Tabs syncKey="lang">
+  <TabItem label="curl">
+```bash
+curl -s https://xynthex.quantstratum.com/api/v1/client-orders/1001 \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```
+  </TabItem>
+  <TabItem label="Rust">
+```rust
+use xynthex_rs::rest::RestClient;
+use xynthex_rs::types::DEFAULT_REST_ORIGIN;
+
+let client = RestClient::new(DEFAULT_REST_ORIGIN, Some(&token))?;
+let view = client.order_by_client_id(1001).await?;
+```
+  </TabItem>
+  <TabItem label="Python">
+```python
+from xynthex import RestClient
+
+async with RestClient(token=token) as client:
+    view = await client.order_by_client_id(1001)
+```
+  </TabItem>
+  <TabItem label="Go">
+```go
+import "github.com/quantstratum/xynthex-go/rest"
+
+client := rest.NewClient(rest.WithToken(token))
+view, err := client.OrderByClientID(ctx, 1001)
+```
+  </TabItem>
+  <TabItem label="TypeScript">
+```ts
+import { RestClient } from "@quantstratum/xynthex";
+
+const client = new RestClient({ token });
+const view = await client.orderByClientId(1001n);
+```
+  </TabItem>
+  <TabItem label="C++">
+```cpp
+#include <xynthex/rest.hpp>
+
+auto client = xynthex::RestClient::https("xynthex.quantstratum.com", 443, token);
+auto view = client.order_by_client_id(1001);
+```
+  </TabItem>
+</Tabs>

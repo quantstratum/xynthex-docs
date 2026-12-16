@@ -1,0 +1,137 @@
+---
+title: "Replace order by id"
+description: "PUT /api/v1/orders/{orderId}: replace the limit price and quantity of an open order belonging to your REST session."
+eyebrow: "REST API / ORDERS"
+sidebar:
+  label: "/orders/{orderId}"
+  badge:
+    text: PUT
+    variant: caution
+  order: 5
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Changes the limit `price` and `qty` of an open order belonging to your REST session (cancel and replace; may trade immediately). Attempting to replace an order owned by another session returns `NotOwner`.
+
+<Method put="/api/v1/orders/{orderId}" />
+
+Generated reference: [`replaceOrder` in the OpenAPI document](/rest/openapi/operations/replaceorder/).
+
+## Path parameters
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `orderId` | `u64` | yes | Venue order id. |
+
+## Request body
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `price` | `u128` | yes | New limit price in ticks. |
+| `qty` | `u64` | yes | New quantity in lots. |
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `outcome` | string | yes | `accepted` (`200`), `pending` (`202`) or `rejected` (`400` / `422`). |
+| `reason` | string | no | Rejection reason when `outcome` is `rejected`. |
+| `orderId` | `u64` | no | Venue order id once known. |
+| `clOrdId` | `u64` | no | Client order id. |
+| `triggerId` | `u64` | no | Venue trigger id (for trigger requests). |
+| `status` | string | no | `new`, `partiallyFilled`, `filled`, `cancelled` or `rejected`. |
+| `cumQty` | `u64` | no | Lots filled so far. |
+| `leaves` | `u64` | no | Remaining open lots. |
+| `reports` | array | yes | Reports produced by the input, in order (`orderAccepted`, `fill`, `orderDone`, `orderReplaced`, `triggerAccepted`, `triggerCancelled`, or rejections). |
+
+```json title="200 OK · response.json"
+{
+  "outcome": "accepted",
+  "orderId": "42",
+  "clOrdId": "1001",
+  "status": "new",
+  "cumQty": "0",
+  "leaves": "8",
+  "reports": []
+}
+```
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 400 | `Unsupported`, `UnknownOrderRef` | Malformed JSON body, invalid parameter, or unknown `clOrdId` in your REST session. |
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 403 | `MissingScope`, `NotExternal` | Token lacks the `orders` scope, or the account is not open in the run. |
+| 404 | `UnknownInstrument`, `UnknownOrder` | Unknown instrument id, or order id not found. |
+| 409 | `DuplicateClOrdId` | `clOrdId` reused with a different request body. |
+| 422 | `PostOnlyWouldCross`, `ReduceOnlyWouldIncrease`, `InsufficientCollateral`, `BookRefused`, `NotOwner` | Venue rejected the order or action; see `reports` for details. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded; retry after backoff. |
+| 503 | `IngressFull`, `RunEnded:sealing`, `RunEnded` | Venue queue full or run ended. |
+
+## Examples
+
+<Tabs syncKey="lang">
+  <TabItem label="curl">
+```bash
+curl -s -X PUT https://xynthex.quantstratum.com/api/v1/orders/42 \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"price": "10050", "qty": "8"}'
+```
+  </TabItem>
+  <TabItem label="Rust">
+```rust
+use xynthex_rs::rest::{ReplaceBody, RestClient};
+use xynthex_rs::types::{DEFAULT_REST_ORIGIN, Lots, Ticks};
+
+let client = RestClient::new(DEFAULT_REST_ORIGIN, Some(&token))?;
+let ans = client
+    .replace_order_by_id(42, &ReplaceBody { price: Ticks(10_050), qty: Lots(8) })
+    .await?;
+```
+  </TabItem>
+  <TabItem label="Python">
+```python
+from xynthex import RestClient
+
+async with RestClient(token=token) as client:
+    ans = await client.replace_order_by_id(42, price=10050, qty=8)
+```
+  </TabItem>
+  <TabItem label="Go">
+```go
+import (
+    "github.com/quantstratum/xynthex-go/rest"
+    "github.com/quantstratum/xynthex-go/types"
+)
+
+client := rest.NewClient(rest.WithToken(token))
+ans, err := client.ReplaceOrderByID(ctx, 42, rest.ReplaceBody{
+    Price: types.Uint128FromUint64(10050),
+    Qty:   8,
+})
+```
+  </TabItem>
+  <TabItem label="TypeScript">
+```ts
+import { RestClient } from "@quantstratum/xynthex";
+
+const client = new RestClient({ token });
+const ans = await client.replaceOrderById(42n, { price: 10050n, qty: 8n });
+```
+  </TabItem>
+  <TabItem label="C++">
+```cpp
+#include <xynthex/rest.hpp>
+
+auto client = xynthex::RestClient::https("xynthex.quantstratum.com", 443, token);
+auto ans = client.replace_order_by_id(42, xynthex::ReplaceBody{
+    .price = xynthex::Uint128::from_u64(10050),
+    .qty = 8,
+});
+```
+  </TabItem>
+</Tabs>

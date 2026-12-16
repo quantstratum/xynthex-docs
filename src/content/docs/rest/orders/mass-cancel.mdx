@@ -1,0 +1,118 @@
+---
+title: "Mass cancel orders"
+description: "DELETE /api/v1/orders: cancel all open orders of your REST session at once, with optional instrument, side and trigger filters."
+eyebrow: "REST API / ORDERS"
+sidebar:
+  label: "/orders"
+  badge:
+    text: DELETE
+    variant: danger
+  order: 3
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Cancels all open orders belonging to your account's REST session at once, optionally filtered by `instrument` and `side`, and optionally including open triggers (`triggers=true`). Orders of other sessions (web, WebSocket, FIX, SBE) are not touched.
+
+<Method delete="/api/v1/orders" />
+
+Generated reference: [`massCancel` in the OpenAPI document](/rest/openapi/operations/masscancel/).
+
+## Query parameters
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `instrument` | `u32` | no | Only cancel orders on this instrument id. |
+| `side` | string | no | Only cancel `buy` or `sell` orders. |
+| `triggers` | bool | no | Also cancel open triggers of your REST session (`true`). Default `false`. |
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `outcome` | string | yes | `accepted` (`200`), `pending` (`202`) or `rejected` (`400` / `422`). |
+| `reason` | string | no | Rejection reason when `outcome` is `rejected`. |
+| `orders` | integer | no | Count of orders cancelled (`0` when nothing was open). |
+| `triggersCancelled` | integer | no | Count of triggers cancelled (`0` when `triggers` is false). |
+| `reports` | array | yes | Each cancelled order's `orderDone` (reason `massCancel`), each `triggerCancelled`, and the final `massCancelReport`. |
+
+```json title="200 OK · response.json"
+{
+  "outcome": "accepted",
+  "orders": 3,
+  "triggersCancelled": 1,
+  "reports": []
+}
+```
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 400 | `Unsupported`, `UnknownOrderRef` | Malformed JSON body, invalid parameter, or unknown `clOrdId` in your REST session. |
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 403 | `MissingScope`, `NotExternal` | Token lacks the `orders` scope, or the account is not open in the run. |
+| 404 | `UnknownInstrument`, `UnknownOrder` | Unknown instrument id, or order id not found. |
+| 409 | `DuplicateClOrdId` | `clOrdId` reused with a different request body. |
+| 422 | `PostOnlyWouldCross`, `ReduceOnlyWouldIncrease`, `InsufficientCollateral`, `BookRefused`, `NotOwner` | Venue rejected the order or action; see `reports` for details. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded; retry after backoff. |
+| 503 | `IngressFull`, `RunEnded:sealing`, `RunEnded` | Venue queue full or run ended. |
+
+## Examples
+
+<Tabs syncKey="lang">
+  <TabItem label="curl">
+```bash
+curl -s -X DELETE "https://xynthex.quantstratum.com/api/v1/orders?instrument=1&side=buy&triggers=true" \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```
+  </TabItem>
+  <TabItem label="Rust">
+```rust
+use xynthex_rs::rest::RestClient;
+use xynthex_rs::types::{DEFAULT_REST_ORIGIN, Side};
+
+let client = RestClient::new(DEFAULT_REST_ORIGIN, Some(&token))?;
+let ans = client.mass_cancel_orders(Some(1), Some(Side::Buy), Some(true)).await?;
+```
+  </TabItem>
+  <TabItem label="Python">
+```python
+from xynthex import RestClient
+
+async with RestClient(token=token) as client:
+    ans = await client.mass_cancel_orders(instrument=1, side="buy", triggers=True)
+```
+  </TabItem>
+  <TabItem label="Go">
+```go
+import "github.com/quantstratum/xynthex-go/rest"
+
+client := rest.NewClient(rest.WithToken(token))
+inst := uint32(1)
+trigs := true
+ans, err := client.MassCancelOrders(ctx, &rest.MassCancelQuery{
+    Instrument: &inst,
+    Side:       "buy",
+    Triggers:   &trigs,
+})
+```
+  </TabItem>
+  <TabItem label="TypeScript">
+```ts
+import { RestClient } from "@quantstratum/xynthex";
+
+const client = new RestClient({ token });
+const ans = await client.massCancelOrders({ instrument: 1, side: "buy", triggers: true });
+```
+  </TabItem>
+  <TabItem label="C++">
+```cpp
+#include <xynthex/rest.hpp>
+
+auto client = xynthex::RestClient::https("xynthex.quantstratum.com", 443, token);
+auto ans = client.mass_cancel_orders(1, xynthex::Side::Buy, true);
+```
+  </TabItem>
+</Tabs>

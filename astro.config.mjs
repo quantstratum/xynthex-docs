@@ -57,7 +57,35 @@ export default defineConfig({
         {
           label: 'REST API',
           items: [
-            { autogenerate: { directory: 'rest' } },
+            'rest/overview',
+            {
+              label: 'Market & reference',
+              collapsed: true,
+              items: [
+                'rest/status',
+                'rest/instruments',
+                'rest/reference-data',
+                'rest/book',
+                'rest/trades',
+                'rest/candles',
+                'rest/account',
+              ],
+            },
+            {
+              label: 'Orders',
+              collapsed: true,
+              items: [{ autogenerate: { directory: 'rest/orders' } }],
+            },
+            {
+              label: 'Triggers',
+              collapsed: true,
+              items: [{ autogenerate: { directory: 'rest/triggers' } }],
+            },
+            {
+              label: 'Session',
+              collapsed: true,
+              items: [{ autogenerate: { directory: 'rest/session' } }],
+            },
             {
               label: 'OpenAPI',
               collapsed: true,

@@ -1,0 +1,97 @@
+---
+title: "Get REST session"
+description: "GET /api/v1/session: inspect your account's dedicated REST order session."
+eyebrow: "REST API / SESSION"
+sidebar:
+  label: "/session"
+  badge:
+    text: GET
+    variant: success
+  order: 1
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Returns your account's dedicated REST order session. It opens automatically on the first order or trigger request and occupies its own slot beside your web, WebSocket, FIX and SBE sessions.
+
+<Method get="/api/v1/session" />
+
+Generated reference: [`getOrderSession` in the OpenAPI document](/rest/openapi/operations/getordersession/).
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `session` | `u32` or null | yes | REST session id, or `null` if no order has been placed yet in this run. |
+| `cod` | string or null | yes | Cancel-on-disconnect mode: `on`, `off` or `accountDefault`. |
+
+```json title="200 OK · response.json"
+{
+  "session": 3,
+  "cod": "on"
+}
+```
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 400 | `Unsupported` | Invalid path or query parameter. |
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 403 | `NotExternal` | Account is not open in the current run. |
+| 404 | `UnknownOrder` | Order id or `clOrdId` not found. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded. |
+| 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded` | Account view unavailable or run ended. |
+
+## Examples
+
+<Tabs syncKey="lang">
+  <TabItem label="curl">
+```bash
+curl -s https://xynthex.quantstratum.com/api/v1/session \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```
+  </TabItem>
+  <TabItem label="Rust">
+```rust
+use xynthex_rs::rest::RestClient;
+use xynthex_rs::types::DEFAULT_REST_ORIGIN;
+
+let client = RestClient::new(DEFAULT_REST_ORIGIN, Some(&token))?;
+let sess = client.session().await?;
+```
+  </TabItem>
+  <TabItem label="Python">
+```python
+from xynthex import RestClient
+
+async with RestClient(token=token) as client:
+    sess = await client.session()
+```
+  </TabItem>
+  <TabItem label="Go">
+```go
+import "github.com/quantstratum/xynthex-go/rest"
+
+client := rest.NewClient(rest.WithToken(token))
+sess, err := client.Session(ctx)
+```
+  </TabItem>
+  <TabItem label="TypeScript">
+```ts
+import { RestClient } from "@quantstratum/xynthex";
+
+const client = new RestClient({ token });
+const sess = await client.session();
+```
+  </TabItem>
+  <TabItem label="C++">
+```cpp
+#include <xynthex/rest.hpp>
+
+auto client = xynthex::RestClient::https("xynthex.quantstratum.com", 443, token);
+auto sess = client.session();
+```
+  </TabItem>
+</Tabs>
