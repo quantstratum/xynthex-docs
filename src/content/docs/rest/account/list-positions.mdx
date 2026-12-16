@@ -1,0 +1,92 @@
+---
+title: "List positions"
+description: "GET /api/v1/positions: open positions with filtering, positionId lookup, keyset pagination, position economics and optional Black 76 option Greeks."
+eyebrow: "REST API / ACCOUNT"
+sidebar:
+  label: "/positions"
+  badge:
+    text: GET
+    variant: success
+  order: 3
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Returns the account's open positions in instrument order with full position economics, margins, filtering, batch lookup by `positionId` or `ids`, keyset pagination, and optional undiscounted Black 76 option Greeks. Carries the collateral view's `seq` and `t`: an unchanged `seq` means nothing changed.
+
+<Method get="/api/v1/positions" />
+
+Generated reference: [`listPositions` in the OpenAPI document](/rest/openapi/operations/listpositions/).
+
+Requires an API key with the `trade` scope (`401 NotAuthorized` without a valid key; `403 MissingScope` with an `account`-only key).
+
+<Aside type="note" title="positionId is opaque">
+Xynthex runs in one-way netted mode (one net position per account and instrument), so `positionId` stably identifies the instrument's position for the run while remaining compatible with a future hedge mode (issue #35). Treat `positionId` as an opaque string: clients must not parse it.
+</Aside>
+
+## Query parameters
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `instrument` | `u32` | no | Only the position in this instrument id. |
+| `underlying` | string | no | Only positions on this underlying: asset code (`XYZ`) or an instrument id on it. |
+| `kind` | string | no | Only positions of this kind: `spot`, `future`, `perpetual` or `option`. |
+| `positionId` | string (repeated) | no | Repeated query parameter (`positionId=a&positionId=b`). Combined with `ids`, at most 200 unique ids (`400 Unsupported` above). Unmatched ids appear in `missing`. |
+| `ids` | string | no | Comma-separated position ids (`ids=0,9`), same rules as `positionId`. |
+| `limit` | integer | no | Maximum positions per page, `1` to `1,000` (default `100`). |
+| `cursor` | string | no | Opaque `next` cursor from the previous page (keyset paging on instrument; safe across views). |
+| `includeGreeks` | bool | no | `true` computes option Greeks per option position and `greeks` totals per underlying over all matching positions; `false` (default) omits them. |
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `seq` | `u64` | yes | Collateral view input sequence (`"0"` before the first view). |
+| `t` | `u64` | yes | Collateral view simulated time, ns. |
+| `positions` | array | yes | Page of `PositionView` objects in instrument order. |
+| `next` | string or null | yes | Opaque cursor for the next page; `null` on the last page. |
+| `missing` | array | no | Requested ids with no open position (present when `positionId` or `ids` was given; ids excluded by other filters are not listed here). |
+| `greeks` | array | no | With `includeGreeks=true`: `UnderlyingGreeks` (`underlying`, `delta`, `gamma`, `vega`, `theta`) summed over every position selected by the filters across all pages. |
+
+Each `PositionView` carries:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `positionId` | string | yes | Opaque, stable position identifier (do not parse). |
+| `instrument` | `u32` | yes | Instrument id. |
+| `lots` | `i64` | yes | Signed lots (positive long, negative short). |
+| `basis` | `i128` | yes | Signed cash value at entry prices, quanta (positive long, negative short). |
+| `entryPrice` | decimal | no | Average entry price `basis / (lots * lot * contractSize)` in USDC per unit, rounded half-to-even to 12 places. |
+| `mark` | decimal | no | Last published mark price; absent before the first mark. |
+| `upnl` | `i128` | no | Unrealised PnL at `mark`, quanta; absent with no mark. |
+| `realised` | `i128` | yes | Cumulative realised PnL of the instrument's position, quanta. |
+| `fees` | `i128` | yes | Cumulative fees, quanta (negative for net rebates). |
+| `funding` | `i128` | yes | Cumulative funding received, quanta (negative if paid). |
+| `im` | `i128` | no | Initial margin under the M2 rule, quanta (absent for spot, long options, or scenario rule). |
+| `mm` | `i128` | no | Maintenance margin, quanta, as `im`. |
+| `greeks` | object | no | For options when `includeGreeks=true`: `{ forward, iv?, unit: { delta, gamma, vega, theta }, position: { delta, gamma, vega, theta } }`. |
+
+See [Positions and option Greeks](/concepts/positions-and-greeks/) for Black 76 pricing inputs and unit conventions.
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 400 | `Unsupported` | Unknown `kind`, `limit` outside `1..=1000`, invalid `cursor`, duplicate single parameter, or more than 200 ids. |
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 403 | `MissingScope`, `NotExternal` | Token has only the `account` scope (`trade` required), or the account is not open in the current run. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded. |
+| 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded` | Account view unavailable or run ended. |
+
+## Examples
+
+```bash
+# List all open positions with Black 76 option Greeks
+curl -s "https://xynthex.quantstratum.com/api/v1/positions?includeGreeks=true" \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+
+# Fetch specific positions by opaque positionId (repeated or comma-separated ids)
+curl -s "https://xynthex.quantstratum.com/api/v1/positions?positionId=0&positionId=9" \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```

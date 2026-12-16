@@ -49,11 +49,11 @@ Server to client. The account's state at one point, served at a release boundary
 | `seq` | `u64` | yes | Core sequence number the snapshot is current to. Ignore any update with a lower `seq`. `"0"` for an account with no activity yet. |
 | `t` | `u64` | yes | Simulated time of that input, ns. |
 | `orders` | array | yes | Open orders of every session of the account (below), including liquidation orders (`session` `0`). |
-| `triggers` | array | no | Open triggers (trigger rows, as in [`GET /triggers`](/rest/account/#get-triggers)). Omitted when none. |
+| `triggers` | array | no | Open triggers (trigger rows, as in [`GET /triggers`](/rest/triggers/list-triggers/)). Omitted when none. |
 | `positions` | array | yes | Non zero positions: `instrument` (`u32`), `lots` (`i64`, signed: positive long, negative short). |
 | `collateral` | object or null | yes | The last released collateral view (below), or `null` before the first. |
 | `liquidation` | object or null | yes | The last liquidation status: `state` (`started`, `ended`), `outcome`, `seq`, `t`. `null` when the account was never liquidated. |
-| `equityHistory` | array | no | Equity since the run started, oldest first: `{t, equity}`, as in [`GET /equity`](/rest/account/#get-equity). Omitted when empty. |
+| `equityHistory` | array | no | Equity since the run started, oldest first: `{t, equity}`, as in [`GET /equity`](/rest/account/get-equity/). Omitted when empty. |
 | `settled` | array | no | The account's last 64 settlements, oldest first (as `settled` below, without `type`). Omitted when none. |
 
 Open order (in `orders` and as the `openOrder` update):
@@ -156,12 +156,15 @@ A new collateral view. Amounts are cash quanta (10^-`cashDecimals` USDC) unless 
 | `im` | `i128` | Initial margin required. |
 | `mm` | `i128` | Maintenance margin required. |
 | `margins` | array | Per position `{instrument, im, mm}`. Omitted when no position has a margin, and always under the portfolio (scenario) margin rule. Under the standard rule the entries sum to `im` and `mm`. |
+| `positions` | array | Per-position economics rows (`instrument`, `lots`, `basis`, `entryPrice`, `mark`, `upnl`, `realised`, `fees`, `funding`), without `im` and `mm` (those are in `margins`). Omitted when the account holds no open positions. See [Positions and Greeks](/concepts/positions-and-greeks/) for field definitions. |
 
 ```json
-{"type":"collateral","seq":"122","t":"1806048001000000000","cash":"1000000000","xyz":"0","equity":"999000000","collateral":"990000000","im":"100000000","mm":"50000000","margins":[{"instrument":43,"im":"100000000","mm":"50000000"}]}
+{"type":"collateral","seq":"122","t":"1806048001000000000","cash":"1000000000","xyz":"0","equity":"999000000","collateral":"990000000","im":"100000000","mm":"50000000","margins":[{"instrument":43,"im":"100000000","mm":"50000000"}],"positions":[{"instrument":43,"lots":"-7","basis":"-350000000","entryPrice":"1000.000000","mark":"1001.000000","upnl":"-350000","realised":"0","fees":"100000","funding":"0"}]}
 ```
 
 A collateral view is computed at the marks of its input, and is held until your feed has released those marks, so the view never shows a price before market data does.
+
+Option Greeks are not streamed on the WebSocket account view. Poll [`GET /api/v1/positions?includeGreeks=true`](/rest/account/list-positions/) or [`GET /api/v1/positions/{positionId}?includeGreeks=true`](/rest/account/get-position/), comparing `seq`, when you need Black 76 Greeks.
 
 ## Sequencing
 

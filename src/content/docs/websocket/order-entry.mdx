@@ -392,7 +392,7 @@ The replay is done.
 
 ### triggerAccepted
 
-The trigger is armed. Carries the common fields (`session` is the owner), `reqRef`, `reqSession` and the trigger row: `triggerId` (`u64`), `clOrdId`, `session`, `instrument`, `side`, `qty`, `source`, `op`, `level`, `ordType`, `price`, `tif`, `reduceOnly`, `oco`, as in [`GET /triggers`](/rest/account/#get-triggers).
+The trigger is armed. Carries the common fields (`session` is the owner), `reqRef`, `reqSession` and the trigger row: `triggerId` (`u64`), `clOrdId`, `session`, `instrument`, `side`, `qty`, `source`, `op`, `level`, `ordType`, `price`, `tif`, `reduceOnly`, `oco`, as in [`GET /triggers`](/rest/triggers/list-triggers/).
 
 ```json
 {"type":"triggerAccepted","acctSeq":"21","seq":"340","index":2,"t":"1806048000000000000","session":3,"replayed":false,"reqRef":"15","reqSession":3,"triggerId":"4","clOrdId":"77","instrument":42,"side":"sell","qty":"2","source":"mark","op":"atOrBelow","level":"95000","ordType":"limit","price":"94000","tif":"ioc","reduceOnly":true,"oco":"9"}

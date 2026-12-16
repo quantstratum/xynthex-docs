@@ -1,0 +1,103 @@
+---
+title: "Recent trades"
+description: "GET /api/v1/trades/{id}: most recent trades of an instrument, newest first (up to 1,000)."
+eyebrow: "REST API / MARKET DATA"
+sidebar:
+  label: "/trades/{id}"
+  badge:
+    text: GET
+    variant: success
+  order: 2
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Returns the most recent trades of one instrument kept in your feed's view (up to the last 1,000), newest first. For older history use [Get candles](/rest/market-data/get-candles/).
+
+<Method get="/api/v1/trades/{id}" />
+
+Generated reference: [`listTrades` in the OpenAPI document](/rest/openapi/operations/listtrades/).
+
+## Path parameters
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `id` | `u32` | yes | Instrument id. |
+
+## Query parameters
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `limit` | integer | no | Maximum trades returned, `0` to `1,000` (default `1,000`). |
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `instrument` | `u32` | yes | Instrument id. |
+| `trades` | array | yes | Trades newest first: `tradeId`, `instSeq`, `eventT`, `price` (ticks), `qty` (lots), `takerSide` (`buy` or `sell`). |
+| `feedSeq`, `releaseT` | `u64` | yes | Release the answer is current to. |
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 400 | `Unsupported` | Invalid path or query parameter. |
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 404 | `UnknownInstrument` | Instrument id is not in your feed. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded. |
+| 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded`, `Unsupported:feed` | Your feed's view is not available or the run has ended. |
+
+## Examples
+
+<Tabs syncKey="lang">
+  <TabItem label="curl">
+```bash
+curl -s "https://xynthex.quantstratum.com/api/v1/trades/42?limit=100" \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```
+  </TabItem>
+  <TabItem label="Rust">
+```rust
+use xynthex_rs::rest::RestClient;
+use xynthex_rs::types::DEFAULT_REST_ORIGIN;
+
+let client = RestClient::new(DEFAULT_REST_ORIGIN, Some(&token))?;
+let trades = client.trades(42, Some(100)).await?;
+```
+  </TabItem>
+  <TabItem label="Python">
+```python
+from xynthex import RestClient
+
+async with RestClient(token=token) as client:
+    trades = await client.trades(42, limit=100)
+```
+  </TabItem>
+  <TabItem label="Go">
+```go
+import "github.com/quantstratum/xynthex-go/rest"
+
+client := rest.NewClient(rest.WithToken(token))
+limit := uint32(100)
+trades, err := client.Trades(ctx, 42, &limit)
+```
+  </TabItem>
+  <TabItem label="TypeScript">
+```ts
+import { RestClient } from "@quantstratum/xynthex";
+
+const client = new RestClient({ token });
+const { trades } = await client.trades(42, { limit: 100 });
+```
+  </TabItem>
+  <TabItem label="C++">
+```cpp
+#include <xynthex/rest.hpp>
+
+auto client = xynthex::RestClient::https("xynthex.quantstratum.com", 443, token);
+auto trades = client.trades(42, 100);
+```
+  </TabItem>
+</Tabs>

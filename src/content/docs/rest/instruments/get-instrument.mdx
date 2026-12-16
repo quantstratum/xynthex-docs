@@ -1,0 +1,95 @@
+---
+title: "Get instrument"
+description: "GET /api/v1/instruments/{id}: fetch one instrument definition by its per-run numeric id."
+eyebrow: "REST API / INSTRUMENTS"
+sidebar:
+  label: "/instruments/{id}"
+  badge:
+    text: GET
+    variant: success
+  order: 2
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Returns the full definition of one instrument in your feed, by its numeric id.
+
+<Method get="/api/v1/instruments/{id}" />
+
+Generated reference: [`getInstrument` in the OpenAPI document](/rest/openapi/operations/getinstrument/).
+
+## Path parameters
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `id` | `u32` | yes | Instrument id in the current run. |
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `instrument` | object | yes | Full instrument definition (`instrument`, `symbol`, `kind`, `contractSize`, `tick`, `lot`, `minQty`, `maxQty`, `tradeStatus`, etc.). |
+| `feedSeq`, `releaseT` | `u64` | yes | Release the answer is current to. |
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 400 | `Unsupported` | Invalid path or query parameter. |
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 404 | `UnknownInstrument` | Instrument id is not in your feed. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded. |
+| 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded`, `Unsupported:feed` | Your feed's view is not available or the run has ended. |
+
+## Examples
+
+<Tabs syncKey="lang">
+  <TabItem label="curl">
+```bash
+curl -s https://xynthex.quantstratum.com/api/v1/instruments/42 \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```
+  </TabItem>
+  <TabItem label="Rust">
+```rust
+use xynthex_rs::rest::RestClient;
+use xynthex_rs::types::DEFAULT_REST_ORIGIN;
+
+let client = RestClient::new(DEFAULT_REST_ORIGIN, Some(&token))?;
+let inst = client.instrument(42).await?;
+```
+  </TabItem>
+  <TabItem label="Python">
+```python
+from xynthex import RestClient
+
+async with RestClient(token=token) as client:
+    inst = await client.instrument(42)
+```
+  </TabItem>
+  <TabItem label="Go">
+```go
+import "github.com/quantstratum/xynthex-go/rest"
+
+client := rest.NewClient(rest.WithToken(token))
+inst, err := client.Instrument(ctx, 42)
+```
+  </TabItem>
+  <TabItem label="TypeScript">
+```ts
+import { RestClient } from "@quantstratum/xynthex";
+
+const client = new RestClient({ token });
+const inst = await client.instrument(42);
+```
+  </TabItem>
+  <TabItem label="C++">
+```cpp
+#include <xynthex/rest.hpp>
+
+auto client = xynthex::RestClient::https("xynthex.quantstratum.com", 443, token);
+auto inst = client.instrument(42);
+```
+  </TabItem>
+</Tabs>

@@ -1,0 +1,96 @@
+---
+title: "Account equity curve"
+description: "GET /api/v1/equity: the account's equity curve since the run started, in cash quanta."
+eyebrow: "REST API / ACCOUNT"
+sidebar:
+  label: "/equity"
+  badge:
+    text: GET
+    variant: success
+  order: 1
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Returns the token account's equity curve since the run started, oldest first, one point per simulated second (thinned past 3,600 points, keeping the first, last and every other point).
+
+<Method get="/api/v1/equity" />
+
+Generated reference: [`getEquity` in the OpenAPI document](/rest/openapi/operations/getequity/).
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `equity` | array | yes | Points `{ t, equity }`: `t` (`u64` simulated ns) and `equity` (`i128` cash quanta). |
+
+```json title="200 OK · response.json"
+{
+  "equity": [
+    { "t": "1799056801000000000", "equity": "10000000000000" },
+    { "t": "1799056802000000000", "equity": "10000000000000" }
+  ]
+}
+```
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 403 | `NotExternal` | Account is not open in the current run. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded. |
+| 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded` | Account view unavailable or run ended. |
+
+## Examples
+
+<Tabs syncKey="lang">
+  <TabItem label="curl">
+```bash
+curl -s https://xynthex.quantstratum.com/api/v1/equity \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```
+  </TabItem>
+  <TabItem label="Rust">
+```rust
+use xynthex_rs::rest::RestClient;
+use xynthex_rs::types::DEFAULT_REST_ORIGIN;
+
+let client = RestClient::new(DEFAULT_REST_ORIGIN, Some(&token))?;
+let eq = client.equity().await?;
+```
+  </TabItem>
+  <TabItem label="Python">
+```python
+from xynthex import RestClient
+
+async with RestClient(token=token) as client:
+    eq = await client.equity()
+```
+  </TabItem>
+  <TabItem label="Go">
+```go
+import "github.com/quantstratum/xynthex-go/rest"
+
+client := rest.NewClient(rest.WithToken(token))
+eq, err := client.Equity(ctx)
+```
+  </TabItem>
+  <TabItem label="TypeScript">
+```ts
+import { RestClient } from "@quantstratum/xynthex";
+
+const client = new RestClient({ token });
+const { equity } = await client.equity();
+```
+  </TabItem>
+  <TabItem label="C++">
+```cpp
+#include <xynthex/rest.hpp>
+
+auto client = xynthex::RestClient::https("xynthex.quantstratum.com", 443, token);
+auto eq = client.equity();
+```
+  </TabItem>
+</Tabs>

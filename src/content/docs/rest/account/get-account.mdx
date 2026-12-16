@@ -1,0 +1,61 @@
+---
+title: "Account summary"
+description: "GET /api/v1/account: balances, equity, collateral, initial and maintenance margin totals, liquidation state, recent settlements and open position count."
+eyebrow: "REST API / ACCOUNT"
+sidebar:
+  label: "/account"
+  badge:
+    text: GET
+    variant: success
+  order: 2
+---
+
+import Method from '../../../../components/Method.astro';
+
+Returns a compact snapshot of the token account's state at one `seq`: open position count, collateral and margin totals, last liquidation record, and last expiry settlements. It does not list individual positions, orders or triggers; use [`GET /api/v1/positions`](/rest/account/list-positions/), [`GET /api/v1/orders`](/rest/orders/list-orders/) and [`GET /api/v1/triggers`](/rest/triggers/list-triggers/).
+
+<Method get="/api/v1/account" />
+
+Generated reference: [`getAccount` in the OpenAPI document](/rest/openapi/operations/getaccount/).
+
+Requires an API key with the `trade` scope (`401 NotAuthorized` without a valid key; `403 MissingScope` with an `account`-only key).
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `seq` | `u64` | yes | Input sequence of the last record included in the view (`"0"` before any). |
+| `t` | `u64` | yes | Simulated timestamp of that input, ns. |
+| `positionCount` | integer | yes | Number of open positions at `seq`. |
+| `collateral` | object or null | yes | Last released collateral totals (`null` before the first view). |
+| `liquidation` | object or null | yes | Last liquidation record (`null` when none). |
+| `settled` | array | yes | Account's last settlements at expiry, oldest first. |
+
+`collateral` (`CollateralTotals`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `seq` | `u64` | yes | Input that produced the collateral view. |
+| `t` | `u64` | yes | Simulated timestamp of the view, ns. |
+| `cash` | `i128` | yes | USDC balance in cash quanta. |
+| `xyz` | `i128` | yes | XYZ balance in base quanta. |
+| `equity` | `i128` | yes | Equity at marks (cash, XYZ at index, and unrealised PnL), quanta. |
+| `collateral` | `i128` | yes | Equity less haircuts, quanta. |
+| `im` | `i128` | yes | Initial margin requirement, quanta. |
+| `mm` | `i128` | yes | Maintenance margin requirement, quanta; below it the account is liquidated. |
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 403 | `MissingScope`, `NotExternal` | Token has only the `account` scope (`trade` required), or the account is not open in the current run. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded. |
+| 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded` | Account view unavailable or run ended. |
+
+## Example
+
+```bash
+curl -s https://xynthex.quantstratum.com/api/v1/account \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```

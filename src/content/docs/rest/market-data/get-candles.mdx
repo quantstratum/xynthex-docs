@@ -1,0 +1,125 @@
+---
+title: "Instrument candles"
+description: "GET /api/v1/candles/{key}: OHLCV candle history of an instrument by symbol or id, in exact integer ticks and lots."
+eyebrow: "REST API / MARKET DATA"
+sidebar:
+  label: "/candles/{key}"
+  badge:
+    text: GET
+    variant: success
+  order: 3
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Returns OHLCV bars built from released trades (one-second bars for the current run, completed with persistent history for earlier runs, folded to coarser timeframes on demand). Prices are integer ticks and quantities are integer lots.
+
+<Method get="/api/v1/candles/{key}" />
+
+Generated reference: [`getCandles` in the OpenAPI document](/rest/openapi/operations/getcandles/).
+
+## Path parameters
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `key` | string | yes | Instrument id (`u32`) of the current run, or a symbol (e.g. `XYZ-USDC`, `XYZ-PERP`). |
+
+## Query parameters
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `tf` | string | no | Timeframe: `1s`, `5s`, `15s`, `1m`, `5m`, `15m`, `1h`, `4h`, `1d`. Default `1s`. |
+| `from` | `u64` | no | Bars starting at or after this simulated time, ns. Default `0`. |
+| `to` | `u64` | no | Bars starting before this simulated time, ns. Must be greater than `from`. |
+| `limit` | integer | no | Most bars returned, `1` to `2,000` (default `2,000`, newest bars of the range). |
+| `segment` | `u64` | no | Earlier history store segment; `key` must be a symbol. |
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `instrument` | `u32` or null | yes | Instrument id, or `null` for historical symbols not listed in this run. |
+| `tf` | string | yes | Requested timeframe. |
+| `bars` | array | yes | Bars oldest first: `t`, `open`, `high`, `low`, `close` (ticks), `volume` (lots), `pq` (sum of ticks * lots), `trades`. |
+| `older` | bool | yes | `true` if earlier bars exist before `bars[0].t`. |
+| `instSeq`, `tradeId`, `viewSeq` | `u64` | yes | Exact cut sequence numbers for joining seamlessly with live WebSocket trades. |
+| `gaps` | array | yes | Periods with no data in the history store overlapping the range. |
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 400 | `Unsupported` | Unknown `tf`, `limit` out of `1..=2000`, `from >= to`, or invalid `segment`. |
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 404 | `UnknownInstrument` | Unknown id or symbol. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded. |
+| 503 | `Unsupported:history`, `IngressFull:hub`, `RunEnded:sealing`, `RunEnded` | History store or feed view unavailable. |
+
+## Examples
+
+<Tabs syncKey="lang">
+  <TabItem label="curl">
+```bash
+curl -s "https://xynthex.quantstratum.com/api/v1/candles/XYZ-USDC?tf=1m&limit=500" \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```
+  </TabItem>
+  <TabItem label="Rust">
+```rust
+use xynthex_rs::rest::{CandleQuery, RestClient};
+use xynthex_rs::types::DEFAULT_REST_ORIGIN;
+
+let client = RestClient::new(DEFAULT_REST_ORIGIN, Some(&token))?;
+let candles = client
+    .candles(
+        "XYZ-USDC",
+        &CandleQuery {
+            tf: Some("1m".to_owned()),
+            limit: Some(500),
+            ..CandleQuery::default()
+        },
+    )
+    .await?;
+```
+  </TabItem>
+  <TabItem label="Python">
+```python
+from xynthex import RestClient
+
+async with RestClient(token=token) as client:
+    candles = await client.candles("XYZ-USDC", tf="1m", limit=500)
+```
+  </TabItem>
+  <TabItem label="Go">
+```go
+import "github.com/quantstratum/xynthex-go/rest"
+
+client := rest.NewClient(rest.WithToken(token))
+limit := uint32(500)
+candles, err := client.Candles(ctx, "XYZ-USDC", &rest.CandleQuery{
+    TF:    "1m",
+    Limit: &limit,
+})
+```
+  </TabItem>
+  <TabItem label="TypeScript">
+```ts
+import { RestClient } from "@quantstratum/xynthex";
+
+const client = new RestClient({ token });
+const candles = await client.candles("XYZ-USDC", { tf: "1m", limit: 500 });
+```
+  </TabItem>
+  <TabItem label="C++">
+```cpp
+#include <xynthex/rest.hpp>
+
+auto client = xynthex::RestClient::https("xynthex.quantstratum.com", 443, token);
+auto candles = client.candles("XYZ-USDC", xynthex::CandleQuery{
+    .tf = "1m",
+    .limit = 500,
+});
+```
+  </TabItem>
+</Tabs>

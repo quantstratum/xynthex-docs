@@ -1,0 +1,108 @@
+---
+title: "Run status"
+description: "GET /api/v1/status: public run phase, run id, simulated clock, wall times and previous run verification."
+eyebrow: "REST API / RUN"
+sidebar:
+  label: "/status"
+  badge:
+    text: GET
+    variant: success
+  order: 1
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Returns the current run's phase, id, simulated clock, wall times, history writer status and previous run verification. Public endpoint: requires no bearer token.
+
+<Method get="/api/v1/status" />
+
+Generated reference: [`getStatus` in the OpenAPI document](/rest/openapi/operations/getstatus/).
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `runId` | string | yes | UUID of the current run. |
+| `phase` | string | yes | `starting`, `live`, `sealing` or `ended`. |
+| `sealed` | bool | yes | `true` once the run has closed. |
+| `k` | decimal | yes | Simulated seconds per wall second (`1` on the public venue). |
+| `t` | `u64` | yes | Current simulated time, ns. |
+| `startT`, `endT` | `u64` | yes | Planned simulated start and end of the run, ns. |
+| `startWall`, `endWall` | `u64` | yes | Wall start and planned/actual wall end, Unix ns. |
+| `previous` | object | no | Previous run's `runId`, `verification` (`verifying`, `verified`, `mismatch`, `unverifiable`) and `outputHash` or `reason`. |
+| `verifyMismatch`, `verifyUnverifiable` | integer | yes | Counts of past runs whose replay verification failed or could not complete. |
+| `history` | object | yes | Persistent history writer status (`state`, `written`, `dropped`, `skipped`, `restartStreak`, `failed`). |
+
+```json title="200 OK · response.json"
+{
+  "runId": "5cbd807e-4399-5701-a74c-76a4774406dc",
+  "phase": "live",
+  "sealed": false,
+  "k": "1",
+  "t": "1799057312480000000",
+  "startT": "1799056800000000000",
+  "endT": "1799058000000000000",
+  "startWall": "1797270133559192963",
+  "endWall": "1797271333559192963",
+  "verifyMismatch": 0,
+  "verifyUnverifiable": 0
+}
+```
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 429 | `RateLimited` | Per-gateway rate limit exceeded. |
+
+## Examples
+
+<Tabs syncKey="lang">
+  <TabItem label="curl">
+```bash
+curl -s https://xynthex.quantstratum.com/api/v1/status
+```
+  </TabItem>
+  <TabItem label="Rust">
+```rust
+use xynthex_rs::rest::RestClient;
+use xynthex_rs::types::DEFAULT_REST_ORIGIN;
+
+let client = RestClient::new(DEFAULT_REST_ORIGIN, None)?;
+let status = client.status().await?;
+```
+  </TabItem>
+  <TabItem label="Python">
+```python
+from xynthex import RestClient
+
+async with RestClient() as client:
+    status = await client.status()
+```
+  </TabItem>
+  <TabItem label="Go">
+```go
+import "github.com/quantstratum/xynthex-go/rest"
+
+client := rest.NewClient()
+status, err := client.Status(ctx)
+```
+  </TabItem>
+  <TabItem label="TypeScript">
+```ts
+import { RestClient } from "@quantstratum/xynthex";
+
+const client = new RestClient();
+const status = await client.status();
+```
+  </TabItem>
+  <TabItem label="C++">
+```cpp
+#include <xynthex/rest.hpp>
+
+auto client = xynthex::RestClient::https("xynthex.quantstratum.com");
+auto status = client.status();
+```
+  </TabItem>
+</Tabs>

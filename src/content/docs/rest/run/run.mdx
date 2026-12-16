@@ -1,0 +1,90 @@
+---
+title: "Run constants"
+description: "GET /api/v1/run: run constants, cash scale, fee schedules, margin economics and live lag."
+eyebrow: "REST API / RUN"
+sidebar:
+  label: "/run"
+  badge:
+    text: GET
+    variant: success
+  order: 2
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Returns the run's constants (`cashDecimals`, `xyzQuantum`, `economics` fee and margin parameters) plus every field of `/status` except `history`. Read it once at startup to configure precision and economics.
+
+<Method get="/api/v1/run" />
+
+Generated reference: [`getRun` in the OpenAPI document](/rest/openapi/operations/getrun/).
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `runId`, `phase`, `sealed`, `k`, `t`, `startT`, `endT`, `startWall`, `endWall` | mixed | yes | Run identity, clock and phase, as in [`GET /status`](/rest/run/status/). |
+| `cashDecimals` | integer | yes | Decimal places of USDC cash quanta (`6` on the public venue). |
+| `xyzQuantum` | decimal | yes | Base asset quantum (`0.001` XYZ). |
+| `economics` | object | yes | Fee schedules (linear and options maker/taker) and margin/liquidation parameters. |
+| `lagNs`, `lateCount` | `u64` | yes | Schedule lag in ns and count of late venue steps. |
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded. |
+| 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded`, `Unsupported:feed` | Your feed's view is not available or the run has ended. |
+
+## Examples
+
+<Tabs syncKey="lang">
+  <TabItem label="curl">
+```bash
+curl -s https://xynthex.quantstratum.com/api/v1/run \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```
+  </TabItem>
+  <TabItem label="Rust">
+```rust
+use xynthex_rs::rest::RestClient;
+use xynthex_rs::types::DEFAULT_REST_ORIGIN;
+
+let client = RestClient::new(DEFAULT_REST_ORIGIN, Some(&token))?;
+let run = client.run().await?;
+```
+  </TabItem>
+  <TabItem label="Python">
+```python
+from xynthex import RestClient
+
+async with RestClient(token=token) as client:
+    run = await client.run()
+```
+  </TabItem>
+  <TabItem label="Go">
+```go
+import "github.com/quantstratum/xynthex-go/rest"
+
+client := rest.NewClient(rest.WithToken(token))
+run, err := client.Run(ctx)
+```
+  </TabItem>
+  <TabItem label="TypeScript">
+```ts
+import { RestClient } from "@quantstratum/xynthex";
+
+const client = new RestClient({ token });
+const run = await client.run();
+```
+  </TabItem>
+  <TabItem label="C++">
+```cpp
+#include <xynthex/rest.hpp>
+
+auto client = xynthex::RestClient::https("xynthex.quantstratum.com", 443, token);
+auto run = client.run();
+```
+  </TabItem>
+</Tabs>

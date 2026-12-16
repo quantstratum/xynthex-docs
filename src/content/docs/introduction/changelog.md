@@ -7,6 +7,20 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.0 (2026-12-16)
+
+- **REST account view and positions** (issue #38, ADR 0024): added [`GET /api/v1/account`](/rest/account/get-account/), [`GET /api/v1/positions`](/rest/account/list-positions/) (with `instrument`, `underlying`, `kind`, `positionId`/`ids` up to 200, keyset paging `limit`/`cursor`/`next`, and `includeGreeks=true`) and [`GET /api/v1/positions/{positionId}`](/rest/account/get-position/) (`404 UnknownPosition`, S1 code 34).
+- **Position economics and option Greeks**: added `positionId`, `basis`, `entryPrice`, `mark`, `upnl`, `realised`, `fees`, `funding`, `im` and `mm` on REST positions (and `collateral.positions` on WebSocket account view), plus on-demand undiscounted Black 76 option Greeks (`forward`, `iv`, `unit`, `position`, and per-underlying `greeks` totals) on REST ([Positions and option Greeks](/concepts/positions-and-greeks/)).
+- **ADL closes over REST**: [`GET /api/v1/fills`](/rest/orders/list-fills/) accepts `adl=true` to include `adlClose` reports alongside fills.
+
+## 1.1.6 (2026-12-16)
+
+- Documented one-way netted positions (one signed net position per account and instrument; hedge mode tracked in issue #35) and REST order entry walkthroughs.
+
+## 1.1.5 (2026-12-16)
+
+- Temporary accounts can mint a reusable sign-in token (**Account > Profile & Funds > Sign in again later**; `trade` scope, labelled `sign-in`) to reconnect via the login page's **Account token** field. Logging out still deletes a temporary account and its keys; close the tab instead to keep it active.
+
 ## 1.1.4 (2026-12-16)
 
 - Web terminal stability fixes for order session reopen after an operator close and Depth tab persistence across reloads.
@@ -14,9 +28,9 @@ Xynthex follows semantic versioning for its public protocols. Within a protocol 
 ## 1.1.2 (2026-12-15)
 
 - REST order entry uses a dedicated session slot per account on every path, separate from web, WebSocket, FIX and SBE session limits.
-- Scoped API key enforcement returns `403 MissingScope` when an account-only key calls an `orders` write endpoint.
+- Scoped API key enforcement returns `403 MissingScope` when an `account`-only key calls `/api/v1` (which requires the `trade` scope).
+- Strict JSON request body validation on `/auth/*` endpoints with JSON error responses, and `capped` flag on `POST /auth/api-keys` when a requested expiry is capped.
 - Trigger rejection answers over REST normalize `reason` to PascalCase while preserving the WebSocket report format.
-- Strict JSON request body validation on `/auth/*` endpoints.
 
 ## 1.1.0 (2026-12-15)
 

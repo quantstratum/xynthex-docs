@@ -138,7 +138,7 @@ These answer 403 `NotExternal` while the account is not open in the current run;
 
 ## Orders
 
-Order writes require an API key with the `orders` scope and use a dedicated REST order session per account; see [Place order](/rest/orders/place-order/) and [Get REST session](/rest/session/get-session/).
+Order writes require an API key with the `trade` scope and use a dedicated REST order session per account; see [Place order](/rest/orders/place-order/) and [Get REST session](/rest/session/get-session/).
 
 ~~~bash
 # Place a post-only limit buy order (price in ticks, qty in lots)

@@ -59,17 +59,24 @@ export default defineConfig({
           items: [
             'rest/overview',
             {
-              label: 'Market & reference',
+              label: 'Run',
               collapsed: true,
-              items: [
-                'rest/status',
-                'rest/instruments',
-                'rest/reference-data',
-                'rest/book',
-                'rest/trades',
-                'rest/candles',
-                'rest/account',
-              ],
+              items: [{ autogenerate: { directory: 'rest/run' } }],
+            },
+            {
+              label: 'Instruments',
+              collapsed: true,
+              items: [{ autogenerate: { directory: 'rest/instruments' } }],
+            },
+            {
+              label: 'Reference data',
+              collapsed: true,
+              items: [{ autogenerate: { directory: 'rest/reference' } }],
+            },
+            {
+              label: 'Market data',
+              collapsed: true,
+              items: [{ autogenerate: { directory: 'rest/market-data' } }],
             },
             {
               label: 'Orders',
@@ -85,6 +92,11 @@ export default defineConfig({
               label: 'Session',
               collapsed: true,
               items: [{ autogenerate: { directory: 'rest/session' } }],
+            },
+            {
+              label: 'Account',
+              collapsed: true,
+              items: [{ autogenerate: { directory: 'rest/account' } }],
             },
             {
               label: 'OpenAPI',

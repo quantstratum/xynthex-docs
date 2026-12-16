@@ -1,0 +1,61 @@
+---
+title: "Get position"
+description: "GET /api/v1/positions/{positionId}: fetch one open position by its opaque positionId, with optional Black 76 option Greeks."
+eyebrow: "REST API / ACCOUNT"
+sidebar:
+  label: "/positions/{positionId}"
+  badge:
+    text: GET
+    variant: success
+  order: 4
+---
+
+import Method from '../../../../components/Method.astro';
+
+Returns one open position (`PositionView`) with its collateral view's `seq` and `t`, and optional undiscounted Black 76 option Greeks. Returns `404 UnknownPosition` (S1 code `34`) when the id is unknown or the position is flat.
+
+<Method get="/api/v1/positions/{positionId}" />
+
+Generated reference: [`getPosition` in the OpenAPI document](/rest/openapi/operations/getposition/).
+
+Requires an API key with the `trade` scope (`401 NotAuthorized` without a valid key; `403 MissingScope` with an `account`-only key).
+
+## Path parameters
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `positionId` | string | yes | Opaque, stable position identifier returned by [`GET /api/v1/positions`](/rest/account/list-positions/). Clients must not parse it. |
+
+## Query parameters
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `includeGreeks` | bool | no | `true` computes and includes `greeks` for option positions; `false` by default. |
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `seq` | `u64` | yes | Collateral view input sequence. |
+| `t` | `u64` | yes | Collateral view simulated time, ns. |
+| `position` | object | yes | `PositionView` (`positionId`, `instrument`, `lots`, `basis`, `entryPrice`, `mark`, `upnl`, `realised`, `fees`, `funding`, `im`, `mm`, optional `greeks`). |
+
+See [List positions](/rest/account/list-positions/) and [Positions and option Greeks](/concepts/positions-and-greeks/) for full field definitions.
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 400 | `Unsupported` | Invalid query parameter. |
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 403 | `MissingScope`, `NotExternal` | Token has only the `account` scope (`trade` required), or the account is not open in the current run. |
+| 404 | `UnknownPosition` | Position id is unknown or the position is currently flat. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded. |
+| 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded` | Account view unavailable or run ended. |
+
+## Example
+
+```bash
+curl -s "https://xynthex.quantstratum.com/api/v1/positions/9?includeGreeks=true" \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```

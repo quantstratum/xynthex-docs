@@ -1,0 +1,87 @@
+---
+title: "List marks"
+description: "GET /api/v1/marks: last mark price and open interest of every instrument."
+eyebrow: "REST API / REFERENCE DATA"
+sidebar:
+  label: "/marks"
+  badge:
+    text: GET
+    variant: success
+  order: 2
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Returns the last published mark price (and open interest for derivatives) of every instrument in your feed that has a mark.
+
+<Method get="/api/v1/marks" />
+
+Generated reference: [`listMarks` in the OpenAPI document](/rest/openapi/operations/listmarks/).
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `marks` | array | yes | Entries with `instrument`, `t` (`u64` ns), `value` (decimal string) and optional `openInterest` (`u64` lots). |
+| `feedSeq`, `releaseT` | `u64` | yes | Release the answer is current to. |
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded. |
+| 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded`, `Unsupported:feed` | Your feed's view is not available or the run has ended. |
+
+## Examples
+
+<Tabs syncKey="lang">
+  <TabItem label="curl">
+```bash
+curl -s https://xynthex.quantstratum.com/api/v1/marks \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```
+  </TabItem>
+  <TabItem label="Rust">
+```rust
+use xynthex_rs::rest::RestClient;
+use xynthex_rs::types::DEFAULT_REST_ORIGIN;
+
+let client = RestClient::new(DEFAULT_REST_ORIGIN, Some(&token))?;
+let marks = client.marks().await?;
+```
+  </TabItem>
+  <TabItem label="Python">
+```python
+from xynthex import RestClient
+
+async with RestClient(token=token) as client:
+    marks = await client.marks()
+```
+  </TabItem>
+  <TabItem label="Go">
+```go
+import "github.com/quantstratum/xynthex-go/rest"
+
+client := rest.NewClient(rest.WithToken(token))
+marks, err := client.Marks(ctx)
+```
+  </TabItem>
+  <TabItem label="TypeScript">
+```ts
+import { RestClient } from "@quantstratum/xynthex";
+
+const client = new RestClient({ token });
+const { marks } = await client.marks();
+```
+  </TabItem>
+  <TabItem label="C++">
+```cpp
+#include <xynthex/rest.hpp>
+
+auto client = xynthex::RestClient::https("xynthex.quantstratum.com", 443, token);
+auto marks = client.marks();
+```
+  </TabItem>
+</Tabs>

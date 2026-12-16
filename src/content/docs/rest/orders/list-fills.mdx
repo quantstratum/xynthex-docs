@@ -25,6 +25,7 @@ Generated reference: [`listFills` in the OpenAPI document](/rest/openapi/operati
 |---|---|---|---|
 | `from` | `u64` | no | Starting store position (`acctSeq`), default `1`. |
 | `limit` | integer | no | Maximum fills returned, `1` to `1,000` (default `1,000`). |
+| `adl` | bool | no | `true` also includes auto-deleveraging closes (`type: "adlClose"`, with `lots`, `position`, `cash`, `atMark`) in their store order alongside fills; `false` (default) lists fills only. Liquidation order fills already appear with `session: 0`. |
 
 ## Response
 

@@ -45,7 +45,7 @@ Generated reference: [`cancelOrderByClientId` in the OpenAPI document](/rest/ope
 |---|---|---|
 | 400 | `Unsupported`, `UnknownOrderRef` | Malformed JSON body, invalid parameter, or unknown `clOrdId` in your REST session. |
 | 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
-| 403 | `MissingScope`, `NotExternal` | Token lacks the `orders` scope, or the account is not open in the run. |
+| 403 | `MissingScope`, `NotExternal` | Token lacks the `trade` scope, or the account is not open in the run. |
 | 404 | `UnknownInstrument`, `UnknownOrder` | Unknown instrument id, or order id not found. |
 | 409 | `DuplicateClOrdId` | `clOrdId` reused with a different request body. |
 | 422 | `PostOnlyWouldCross`, `ReduceOnlyWouldIncrease`, `InsufficientCollateral`, `BookRefused`, `NotOwner` | Venue rejected the order or action; see `reports` for details. |

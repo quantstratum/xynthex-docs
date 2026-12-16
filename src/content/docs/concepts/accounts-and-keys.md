@@ -14,7 +14,17 @@ Every trading identity on Xynthex is an **account**: a numeric id that owns bala
 | Temporary (guest) | **Continue with Temporary Account (24h)** | Deleted on logout, or after 24 hours without an authenticated request to the web application (the 24 hours restart on each request) | No registration. Shown as `Guest #<account>`. Its API keys never outlive it. |
 | Google | **Continue with Google** | Persistent; the web session lasts 7 days, then sign in again | One account per Google identity. |
 
-When a temporary account expires or logs out, the account and all of its tokens are revoked and its API keys are deleted.
+When a temporary account expires or logs out, the account and all of its tokens are revoked and its API keys are deleted. **Close the tab instead of logging out** if you want to return to a temporary account later.
+
+### Sign in again later (temporary accounts)
+
+A temporary account has no password. To reconnect to it later from another browser or after the session drops:
+
+1. Open **Acct > Manage account & API keys**, tab **Profile & Funds**.
+2. Under **Sign in again later**, choose **Create sign-in token** and copy the token (shown once).
+3. Later, paste it in the login page's **Account token** field and press **Connect**.
+
+The sign-in token is an API key with the `trade` scope labelled `sign-in`, visible and revocable under **API Keys**. The temporary account is never deleted for idleness before that token's expiry, unless you explicitly log out. Signed in with a pasted token, the web app trades on the account while **Manage account & API keys** remains restricted to the account's own web session.
 
 ## Account ids
 
@@ -33,7 +43,7 @@ Each account has a profile that sets how many **order sessions** it may hold ope
 | Retail (default) | 1 | One trading program or the web application |
 | Market Maker | 2 | A quoting program plus a second program or the web application |
 
-The limit counts sessions on every gateway together: one WebSocket order session and one FIX session are two sessions. Opening a session beyond the limit is refused with `SessionLimit` (see [Errors](/concepts/errors/)).
+The limit counts interactive sessions across WebSocket, FIX 4.4 and SBE together: one WebSocket order session and one FIX session are two sessions. The account's REST order session occupies its own dedicated slot beside them, so REST and web/WebSocket/FIX/SBE sessions never block each other. Opening an interactive session beyond the profile limit is refused with `SessionLimit` (see [Errors](/concepts/errors/)).
 
 Change the profile in **Manage account & API keys** > **Profile & Funds**. The new limit applies when the account is next admitted into a run, which is normally the next run: a profile change does not alter the limit of the run in progress.
 
@@ -79,8 +89,9 @@ See [Authentication](/concepts/authentication/) for the details of each.
 |---|---|
 | Format | `<payload>.<signature>`, both base64url without padding; the signature is Ed25519 |
 | Lifetime | 90 days by default; at least 1 hour and at most 365 days. A temporary account's key expires no later than the account. |
-| Scope | One account, every gateway |
-| Listed as | id, label, prefix, suffix, profile, expiry, creation time |
+| Scope | One account; explicit scopes (e.g. `trade` for `/api/v1` and trading gateways, `account` for `/auth` account endpoints). Calling `/api/v1` with an `account`-only key returns `403 MissingScope`. |
+| Capped expiry | When a requested expiry exceeds the allowed maximum (such as a temporary account's lifetime), `POST /auth/api-keys` caps the expiry and flags `capped: true` in the response. |
+| Listed as | id, label, prefix, suffix, scopes, profile, expiry, creation time |
 
 The profile stored with a key is informational: the session limit is always the account's own profile.
 

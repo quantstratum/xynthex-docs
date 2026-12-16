@@ -81,7 +81,7 @@ Server to client. The answer to an accepted `hello`.
 | `xyzQuantum` | decimal | yes | Size of one XYZ quantum (`"0.001"`). |
 | `startT` | `u64` | no | Simulated start of the run, ns. |
 | `endT` | `u64` | no | Planned simulated end of the run, ns. |
-| `economics` | object | no | Fee schedules and margin parameters, as in [`GET /run`](/rest/status/#get-run). |
+| `economics` | object | no | Fee schedules and margin parameters, as in [`GET /run`](/rest/run/run/). |
 
 ```json
 {
@@ -167,7 +167,7 @@ Server to client. Sent once right after the welcome, at once when `k`, `sealed`,
 | `t` | `u64` | no | Simulated time reached, ns. |
 | `startT`, `endT` | `u64` | no | Simulated start and planned end, ns. |
 | `startWall`, `endWall` | `u64` | no | Wall start, and estimated (while live) or actual wall end, Unix ns. |
-| `previous` | object | no | The previous run and its verification, as in [`/status`](/rest/status/#get-status). |
+| `previous` | object | no | The previous run and its verification, as in [`/status`](/rest/run/status/). |
 | `verifyMismatch`, `verifyUnverifiable` | number | no | Counts of past runs that failed or could not be verified. |
 
 Optional fields are absent when unknown. `runStatus` carries no `feedSeq` and is not part of the market data sequence.
@@ -216,6 +216,6 @@ All market data and all order reports of a connection share its outbound queue. 
 
 ## Run changes
 
-When a run ends the server sends `runEnded` and closes; while the next run is being prepared new connections are refused with `RunEnded:sealing` or `RunEnded` (after a `runStatus`). Do not back off blindly: poll [`GET /api/v1/status`](/rest/status/#get-status) every few seconds until `phase` is `starting` or `live`, then connect.
+When a run ends the server sends `runEnded` and closes; while the next run is being prepared new connections are refused with `RunEnded:sealing` or `RunEnded` (after a `runStatus`). Do not back off blindly: poll [`GET /api/v1/status`](/rest/run/status/) every few seconds until `phase` is `starting` or `live`, then connect.
 
 A new run has a new `runId` in its `welcome`. Discard everything tied to the previous run: books, `feedSeq`, `instSeq`, `defSeq` and `refSeq` counters, instrument ids, open orders and the last `acctSeq`. Rebuild from fresh snapshots.

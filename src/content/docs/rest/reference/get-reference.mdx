@@ -1,0 +1,88 @@
+---
+title: "Reference snapshot"
+description: "GET /api/v1/reference: XYZ index, option forwards, open settlement fixings and settlement prices."
+eyebrow: "REST API / REFERENCE DATA"
+sidebar:
+  label: "/reference"
+  badge:
+    text: GET
+    variant: success
+  order: 1
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Returns the published XYZ index, the forward of each live option expiry, the fixings of open settlement windows, and the settlement price of every settled expiry. All values are exact decimal strings.
+
+<Method get="/api/v1/reference" />
+
+Generated reference: [`getReference` in the OpenAPI document](/rest/openapi/operations/getreference/).
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `reference` | object | yes | Current `index`, `forwards` (by expiry) and `fixings`. |
+| `settlements` | array | yes | Settled expiries and their TWAP settlement prices. |
+| `feedSeq`, `releaseT` | `u64` | yes | Release the answer is current to. |
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded. |
+| 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded`, `Unsupported:feed` | Your feed's view is not available or the run has ended. |
+
+## Examples
+
+<Tabs syncKey="lang">
+  <TabItem label="curl">
+```bash
+curl -s https://xynthex.quantstratum.com/api/v1/reference \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```
+  </TabItem>
+  <TabItem label="Rust">
+```rust
+use xynthex_rs::rest::RestClient;
+use xynthex_rs::types::DEFAULT_REST_ORIGIN;
+
+let client = RestClient::new(DEFAULT_REST_ORIGIN, Some(&token))?;
+let reference = client.reference().await?;
+```
+  </TabItem>
+  <TabItem label="Python">
+```python
+from xynthex import RestClient
+
+async with RestClient(token=token) as client:
+    ref = await client.reference()
+```
+  </TabItem>
+  <TabItem label="Go">
+```go
+import "github.com/quantstratum/xynthex-go/rest"
+
+client := rest.NewClient(rest.WithToken(token))
+ref, err := client.Reference(ctx)
+```
+  </TabItem>
+  <TabItem label="TypeScript">
+```ts
+import { RestClient } from "@quantstratum/xynthex";
+
+const client = new RestClient({ token });
+const ref = await client.reference();
+```
+  </TabItem>
+  <TabItem label="C++">
+```cpp
+#include <xynthex/rest.hpp>
+
+auto client = xynthex::RestClient::https("xynthex.quantstratum.com", 443, token);
+auto ref = client.reference();
+```
+  </TabItem>
+</Tabs>

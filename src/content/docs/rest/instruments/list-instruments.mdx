@@ -1,0 +1,95 @@
+---
+title: "List instruments"
+description: "GET /api/v1/instruments: list all instrument definitions of the current run (tick, lot, contract size, expiry and status)."
+eyebrow: "REST API / INSTRUMENTS"
+sidebar:
+  label: "/instruments"
+  badge:
+    text: GET
+    variant: success
+  order: 1
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Method from '../../../../components/Method.astro';
+
+Returns every instrument definition of your feed in id order, carrying tick size, lot size, contract size, quantity bounds, expiry and status. Instrument ids are assigned per run; resolve symbols at the start of every run.
+
+<Method get="/api/v1/instruments" />
+
+Generated reference: [`listInstruments` in the OpenAPI document](/rest/openapi/operations/listinstruments/).
+
+## Query parameters
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `status` | string | no | `active` (only `Active` instruments) or `all` (adds `past`: instruments from earlier runs in history). Omit for every instrument of the current run. |
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `instruments` | array | yes | Instrument definitions in id order (`instrument`, `symbol`, `kind`, `underlying`, `quote`, `settlement`, `contractSize`, `tick`, `lot`, `minQty`, `maxQty`, `tradeStatus`, `expiry`, `strike`, `optionType`). |
+| `past` | array | for `status=all` | Historical instrument symbols from earlier runs. |
+| `feedSeq`, `releaseT` | `u64` | yes | Release the answer is current to. |
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 400 | `Unsupported` | Unknown `status` value. |
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded. |
+| 503 | `Unsupported:history`, `IngressFull:hub`, `RunEnded:sealing`, `RunEnded` | History store or feed view unavailable. |
+
+## Examples
+
+<Tabs syncKey="lang">
+  <TabItem label="curl">
+```bash
+curl -s "https://xynthex.quantstratum.com/api/v1/instruments?status=active" \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```
+  </TabItem>
+  <TabItem label="Rust">
+```rust
+use xynthex_rs::rest::RestClient;
+use xynthex_rs::types::DEFAULT_REST_ORIGIN;
+
+let client = RestClient::new(DEFAULT_REST_ORIGIN, Some(&token))?;
+let list = client.instruments(Some("active")).await?;
+```
+  </TabItem>
+  <TabItem label="Python">
+```python
+from xynthex import RestClient
+
+async with RestClient(token=token) as client:
+    list_ans = await client.instruments(status="active")
+```
+  </TabItem>
+  <TabItem label="Go">
+```go
+import "github.com/quantstratum/xynthex-go/rest"
+
+client := rest.NewClient(rest.WithToken(token))
+list, err := client.Instruments(ctx, "active")
+```
+  </TabItem>
+  <TabItem label="TypeScript">
+```ts
+import { RestClient } from "@quantstratum/xynthex";
+
+const client = new RestClient({ token });
+const { instruments } = await client.instruments("active");
+```
+  </TabItem>
+  <TabItem label="C++">
+```cpp
+#include <xynthex/rest.hpp>
+
+auto client = xynthex::RestClient::https("xynthex.quantstratum.com", 443, token);
+auto list = client.instruments("active");
+```
+  </TabItem>
+</Tabs>

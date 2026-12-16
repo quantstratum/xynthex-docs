@@ -31,33 +31,36 @@ https://xynthex.quantstratum.com/api/v1
 
 | Method | Path | Auth | Answer | Reference | OpenAPI |
 |---|---|---|---|---|---|
-| GET | `/status` | none | Run phase, run id and times | [Status and run](/rest/status/#get-status) | [`getStatus`](/rest/openapi/operations/getstatus/) |
-| GET | `/run` | token | Run constants, speed, lag, economics | [Status and run](/rest/status/#get-run) | [`getRun`](/rest/openapi/operations/getrun/) |
-| GET | `/instruments` | token | Every instrument definition | [Instruments](/rest/instruments/#get-instruments) | [`listInstruments`](/rest/openapi/operations/listinstruments/) |
-| GET | `/instruments/{id}` | token | One instrument definition | [Instruments](/rest/instruments/#get-instrumentsid) | [`getInstrument`](/rest/openapi/operations/getinstrument/) |
-| GET | `/reference` | token | Index, forwards, open fixings, settlements | [Reference data](/rest/reference-data/#get-reference) | [`getReference`](/rest/openapi/operations/getreference/) |
-| GET | `/marks` | token | Last mark and open interest per instrument | [Reference data](/rest/reference-data/#get-marks) | [`listMarks`](/rest/openapi/operations/listmarks/) |
-| GET | `/funding/{id}` | token | Last funding and predicted funding of a perpetual | [Reference data](/rest/reference-data/#get-fundingid) | [`getFunding`](/rest/openapi/operations/getfunding/) |
-| GET | `/book/{id}` | token | Full depth order book snapshot | [Order book](/rest/book/) | [`getBook`](/rest/openapi/operations/getbook/) |
-| GET | `/trades/{id}` | token | Most recent trades, newest first | [Trades](/rest/trades/) | [`listTrades`](/rest/openapi/operations/listtrades/) |
-| GET | `/candles/{symbol or id}` | token | OHLCV candles of an instrument | [Candles and history](/rest/candles/#get-candleskey) | [`getCandles`](/rest/openapi/operations/getcandles/) |
-| GET | `/index` | token | Candles of the XYZ index | [Candles and history](/rest/candles/#get-index) | [`getIndexCandles`](/rest/openapi/operations/getindexcandles/) |
+| GET | `/status` | none | Run phase, run id and times | [Run status](/rest/run/status/) | [`getStatus`](/rest/openapi/operations/getstatus/) |
+| GET | `/run` | token | Run constants, speed, lag, economics | [Run constants](/rest/run/run/) | [`getRun`](/rest/openapi/operations/getrun/) |
+| GET | `/instruments` | token | Every instrument definition | [List instruments](/rest/instruments/list-instruments/) | [`listInstruments`](/rest/openapi/operations/listinstruments/) |
+| GET | `/instruments/{id}` | token | One instrument definition | [Get instrument](/rest/instruments/get-instrument/) | [`getInstrument`](/rest/openapi/operations/getinstrument/) |
+| GET | `/reference` | token | Index, forwards, open fixings, settlements | [Reference snapshot](/rest/reference/get-reference/) | [`getReference`](/rest/openapi/operations/getreference/) |
+| GET | `/marks` | token | Last mark and open interest per instrument | [List marks](/rest/reference/list-marks/) | [`listMarks`](/rest/openapi/operations/listmarks/) |
+| GET | `/funding/{id}` | token | Last funding and predicted funding of a perpetual | [Get funding](/rest/reference/get-funding/) | [`getFunding`](/rest/openapi/operations/getfunding/) |
+| GET | `/book/{id}` | token | Full depth order book snapshot | [Order book snapshot](/rest/market-data/get-book/) | [`getBook`](/rest/openapi/operations/getbook/) |
+| GET | `/trades/{id}` | token | Most recent trades, newest first | [Recent trades](/rest/market-data/list-trades/) | [`listTrades`](/rest/openapi/operations/listtrades/) |
+| GET | `/candles/{symbol or id}` | token | OHLCV candles of an instrument | [Instrument candles](/rest/market-data/get-candles/) | [`getCandles`](/rest/openapi/operations/getcandles/) |
+| GET | `/index` | token | Candles of the XYZ index | [Index candles](/rest/market-data/get-index/) | [`getIndexCandles`](/rest/openapi/operations/getindexcandles/) |
 | GET | `/triggers` | account token | The account's open trigger orders | [List triggers](/rest/triggers/list-triggers/) | [`listTriggers`](/rest/openapi/operations/listtriggers/) |
-| GET | `/equity` | account token | The account's equity curve | [Account](/rest/account/#get-equity) | [`getEquity`](/rest/openapi/operations/getequity/) |
+| GET | `/equity` | account token | The account's equity curve | [Account equity curve](/rest/account/get-equity/) | [`getEquity`](/rest/openapi/operations/getequity/) |
+| GET | `/account` | account token (`trade`) | Balances, equity, collateral, margin totals and open position count | [Account summary](/rest/account/get-account/) | [`getAccount`](/rest/openapi/operations/getaccount/) |
+| GET | `/positions` | account token (`trade`) | Open positions with filters, paging and optional Black 76 Greeks | [List positions](/rest/account/list-positions/) | [`listPositions`](/rest/openapi/operations/listpositions/) |
+| GET | `/positions/{positionId}` | account token (`trade`) | One open position by opaque `positionId` | [Get position](/rest/account/get-position/) | [`getPosition`](/rest/openapi/operations/getposition/) |
 | GET | `/orders` | account token | The account's open orders | [List open orders](/rest/orders/list-orders/) | [`listOrders`](/rest/openapi/operations/listorders/) |
-| POST | `/orders` | account token (`orders`) | Place a limit or market order | [Place order](/rest/orders/place-order/) | [`placeOrder`](/rest/openapi/operations/placeorder/) |
-| DELETE | `/orders` | account token (`orders`) | Mass cancel REST session orders (and optionally triggers) | [Mass cancel orders](/rest/orders/mass-cancel/) | [`massCancel`](/rest/openapi/operations/masscancel/) |
+| POST | `/orders` | account token (`trade`) | Place a limit or market order | [Place order](/rest/orders/place-order/) | [`placeOrder`](/rest/openapi/operations/placeorder/) |
+| DELETE | `/orders` | account token (`trade`) | Mass cancel REST session orders (and optionally triggers) | [Mass cancel orders](/rest/orders/mass-cancel/) | [`massCancel`](/rest/openapi/operations/masscancel/) |
 | GET | `/orders/{orderId}` | account token | One order and its reports | [Get order by id](/rest/orders/get-order/) | [`getOrder`](/rest/openapi/operations/getorder/) |
-| PUT | `/orders/{orderId}` | account token (`orders`) | Replace price and quantity | [Replace order by id](/rest/orders/replace-order/) | [`replaceOrder`](/rest/openapi/operations/replaceorder/) |
-| DELETE | `/orders/{orderId}` | account token (`orders`) | Cancel an order by venue id | [Cancel order by id](/rest/orders/cancel-order/) | [`cancelOrder`](/rest/openapi/operations/cancelorder/) |
+| PUT | `/orders/{orderId}` | account token (`trade`) | Replace price and quantity | [Replace order by id](/rest/orders/replace-order/) | [`replaceOrder`](/rest/openapi/operations/replaceorder/) |
+| DELETE | `/orders/{orderId}` | account token (`trade`) | Cancel an order by venue id | [Cancel order by id](/rest/orders/cancel-order/) | [`cancelOrder`](/rest/openapi/operations/cancelorder/) |
 | GET | `/client-orders/{clOrdId}` | account token | One REST order by `clOrdId` | [Get order by client id](/rest/orders/get-client-order/) | [`getOrderByClientId`](/rest/openapi/operations/getorderbyclientid/) |
-| PUT | `/client-orders/{clOrdId}` | account token (`orders`) | Replace a REST order by `clOrdId` | [Replace order by client id](/rest/orders/replace-client-order/) | [`replaceOrderByClientId`](/rest/openapi/operations/replaceorderbyclientid/) |
-| DELETE | `/client-orders/{clOrdId}` | account token (`orders`) | Cancel a REST order by `clOrdId` | [Cancel order by client id](/rest/orders/cancel-client-order/) | [`cancelOrderByClientId`](/rest/openapi/operations/cancelorderbyclientid/) |
-| POST | `/triggers` | account token (`orders`) | Place a stop, stop-limit or take-profit trigger | [Place trigger](/rest/triggers/place-trigger/) | [`placeTrigger`](/rest/openapi/operations/placetrigger/) |
-| DELETE | `/triggers/{clOrdId}` | account token (`orders`) | Cancel a REST trigger by `clOrdId` | [Cancel trigger](/rest/triggers/cancel-trigger/) | [`cancelTrigger`](/rest/openapi/operations/canceltrigger/) |
+| PUT | `/client-orders/{clOrdId}` | account token (`trade`) | Replace a REST order by `clOrdId` | [Replace order by client id](/rest/orders/replace-client-order/) | [`replaceOrderByClientId`](/rest/openapi/operations/replaceorderbyclientid/) |
+| DELETE | `/client-orders/{clOrdId}` | account token (`trade`) | Cancel a REST order by `clOrdId` | [Cancel order by client id](/rest/orders/cancel-client-order/) | [`cancelOrderByClientId`](/rest/openapi/operations/cancelorderbyclientid/) |
+| POST | `/triggers` | account token (`trade`) | Place a stop, stop-limit or take-profit trigger | [Place trigger](/rest/triggers/place-trigger/) | [`placeTrigger`](/rest/openapi/operations/placetrigger/) |
+| DELETE | `/triggers/{clOrdId}` | account token (`trade`) | Cancel a REST trigger by `clOrdId` | [Cancel trigger](/rest/triggers/cancel-trigger/) | [`cancelTrigger`](/rest/openapi/operations/canceltrigger/) |
 | GET | `/fills` | account token | Paginated fills of the account | [List fills](/rest/orders/list-fills/) | [`listFills`](/rest/openapi/operations/listfills/) |
 | GET | `/session` | account token | Inspect the account's REST order session | [Get REST session](/rest/session/get-session/) | [`getOrderSession`](/rest/openapi/operations/getordersession/) |
-| DELETE | `/session` | account token (`orders`) | Close the account's REST order session | [Close REST session](/rest/session/close-session/) | [`closeOrderSession`](/rest/openapi/operations/closeordersession/) |
+| DELETE | `/session` | account token (`trade`) | Close the account's REST order session | [Close REST session](/rest/session/close-session/) | [`closeOrderSession`](/rest/openapi/operations/closeordersession/) |
 | GET | `/openapi.json` | none | This API's OpenAPI 3.1 document | [OpenAPI](#openapi) | [`getOpenApi`](/rest/openapi/operations/getopenapi/) |
 
 ## OpenAPI
@@ -108,7 +111,7 @@ Parse integer strings with a big integer type (`BigInt` in JavaScript, `int` in 
 |---|---|---|
 | Price | Integer ticks (`u128`) | price = ticks × `tick` of the instrument definition |
 | Quantity | Integer lots (`u64`) | quantity = lots × `lot`. For spot the lot is in units of the underlying (XYZ); for futures, perpetuals and options it is in contracts. |
-| Cash | Integer quanta (`i128`) | 1 quantum = 10^-`cashDecimals` USDC. `cashDecimals` is a run constant from [`GET /run`](/rest/status/#get-run) or the WebSocket `welcome`; it is `6` on the public venue. |
+| Cash | Integer quanta (`i128`) | 1 quantum = 10^-`cashDecimals` USDC. `cashDecimals` is a run constant from [`GET /run`](/rest/run/run/) or the WebSocket `welcome`; it is `6` on the public venue. |
 | XYZ balance | Integer quanta (`i128`) | 1 quantum = `xyzQuantum` XYZ (`"0.001"`, the spot lot) |
 | Published values | decimal | Use as received. Do not recompute. |
 
@@ -153,7 +156,7 @@ An error answer is a JSON object with one field, `reason`:
 | 404 | none (empty body) | Unknown path. | No |
 | 405 | none | Method other than `GET` on a public path. | No |
 | 503 | `IngressFull:hub` | The server could not read the feed view in time, or the view is being rebuilt. | Yes, with backoff |
-| 503 | `RunEnded:sealing`, `RunEnded` | The run is over and no view is available. Poll [`/status`](/rest/status/#get-status) until a new run is `starting` or `live`. | Yes, after the next run starts |
+| 503 | `RunEnded:sealing`, `RunEnded` | The run is over and no view is available. Poll [`/status`](/rest/run/status/) until a new run is `starting` or `live`. | Yes, after the next run starts |
 | 503 | `Unsupported:feed` | The token's feed is not served over REST on this server. | No |
 | 503 | `Unsupported:history` | The persistent history store is unavailable (candles, `/index`, `/instruments?status=all`). | Yes, with backoff |
 
@@ -178,7 +181,7 @@ Responses allow only the exchange's own web origin (`Access-Control-Allow-Origin
 
 ## Runs
 
-Xynthex operates in **runs**. Each run has a `runId` and moves through the phases `starting`, `live`, `sealing` and `ended` ([`GET /status`](/rest/status/#get-status)). When a run ends the server restarts with a new `runId`; sequence numbers (`feedSeq`, `instSeq`, `defSeq`, `refSeq`) start again. Instrument ids are assigned per run: key stored data by `symbol`, which `/candles` accepts in place of an id.
+Xynthex operates in **runs**. Each run has a `runId` and moves through the phases `starting`, `live`, `sealing` and `ended` ([`GET /status`](/rest/run/status/)). When a run ends the server restarts with a new `runId`; sequence numbers (`feedSeq`, `instSeq`, `defSeq`, `refSeq`) start again. Instrument ids are assigned per run: key stored data by `symbol`, which `/candles` accepts in place of an id.
 
 ## Example
 

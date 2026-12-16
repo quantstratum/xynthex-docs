@@ -7,7 +7,11 @@ sidebar:
 
 import { Aside } from '@astrojs/starlight/components';
 
-Orders are sent inside an order session (see [Runs and sessions](/concepts/runs-and-sessions/#order-sessions)) on WebSocket, FIX 4.4 or SBE. The rules on this page are the venue's and apply to every gateway; examples use the WebSocket JSON frames.
+Orders are sent inside an order session (see [Runs and sessions](/concepts/runs-and-sessions/#order-sessions)) on REST, WebSocket, FIX 4.4 or SBE. The rules on this page are the venue's and apply to every gateway; examples use the WebSocket JSON frames.
+
+## Netting (one-way mode)
+
+Xynthex holds **one signed net position per account and instrument** on every protocol (one-way mode): a buy while short reduces or closes the short rather than opening a separate long. To run two strategies that hold opposite sides simultaneously, use separate accounts. A hedge mode with separate long and short sides is tracked in issue #35.
 
 ## Order types
 
@@ -18,7 +22,7 @@ Orders are sent inside an order session (see [Runs and sessions](/concepts/runs-
 
 A market order with no opposite side in the book is rejected with `NoOppositePrice`; one whose collared limit would overflow is rejected with `CollarOverflow`. A market sell's limit is at least 1 tick. Fills of a market order never go beyond the collar; any remainder is canceled (`iocRemainder`).
 
-There are no post only, iceberg (`MaxFloor`), day or good till date orders. FIX `ExecInst (18) = 6`, `MaxFloor (111)` and `TimeInForce (59)` `0` or `6` are refused with `Unsupported`.
+Limit orders support `postOnly` (rejects with `PostOnlyWouldCross` instead of taking liquidity) and plain orders support `reduceOnly` (rejects with `ReduceOnlyWouldIncrease` instead of increasing position) across REST, WebSocket, FIX 4.4 and SBE. Iceberg (`MaxFloor`), day and good-till-date orders are not supported: `MaxFloor (111)` and `TimeInForce (59)` `0` or `6` are refused with `Unsupported`.
 
 ## Time in force
 

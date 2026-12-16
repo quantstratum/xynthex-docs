@@ -1,0 +1,56 @@
+---
+title: "Positions and option Greeks"
+description: "Position economics, opaque positionId, undiscounted Black 76 option Greeks conventions, ADL and liquidation visibility over REST, and FIX/SBE roadmap."
+sidebar:
+  order: 11
+---
+
+## Opaque `positionId` and netting
+
+Xynthex operates in **one-way netted mode**: an account holds at most one signed net position per instrument across all protocols. A buy while short reduces or closes the short rather than opening a separate long.
+
+Each open position carries an opaque, stable `positionId` for the run (a position that goes flat and reopens keeps its id). It is designed to extend cleanly to a future **hedge mode** (issue #35) with separate long and short positions. Clients must treat `positionId` as an opaque string and never parse its internal format.
+
+## Position economics (REST and WebSocket)
+
+Both the REST positions endpoints ([`GET /api/v1/positions`](/rest/account/list-positions/), [`GET /api/v1/positions/{positionId}`](/rest/account/get-position/)) and the WebSocket account view (`collateral.positions` on live and snapshot `collateral` messages) expose the same per-position economic fields:
+
+- `positionId`: opaque, stable position identifier
+- `instrument`: per-run instrument id
+- `lots` (`i64`): signed net lots (positive long, negative short)
+- `basis` (`i128`): signed cash value at entry prices, quanta
+- `entryPrice` (decimal): average entry price `basis / (lots * lot * contractSize)` in USDC per unit, rounded half-to-even to 12 places
+- `mark` (decimal): last published mark price (absent before the first mark)
+- `upnl` (`i128`): unrealised PnL at `mark`, quanta (absent with no mark)
+- `realised` (`i128`): cumulative realised PnL, quanta
+- `fees` (`i128`): cumulative trading fees, quanta (negative for net rebates)
+- `funding` (`i128`): cumulative funding received, quanta (negative if paid)
+- `im`, `mm` (`i128`): position initial and maintenance margin under M2 (on REST rows; on WebSocket these remain in `collateral.margins`)
+
+## Option Greeks (undiscounted Black 76)
+
+Option Greeks are computed on demand on REST when `includeGreeks=true` (default `false`); they are **not** sent on WebSocket collateral messages (poll `GET /api/v1/positions?includeGreeks=true` and compare `seq`).
+
+Pricing uses **undiscounted Black 76** (no rate, no discount, no averaging) evaluated at the forward `F` published with the option's last mark (`MarkEvent.forward`), strike `K`, and `tau` in years of 365 days. Implied volatility (`iv`, cap `10` = 1000%) is inverted on the out-of-the-money side so the model price matches the mark. Every value is rounded half-to-even to 12 decimal places. When no volatility prices the mark (at or below intrinsic, above cap, or no time left), the response returns the intrinsic limit (`delta` `1` for an ITM call, `-1` for an ITM put, `0` otherwise; `gamma`, `vega`, `theta` are `0`; `iv` is omitted).
+
+| Greek / Metric | Convention |
+|---|---|
+| `delta` | `dV/dF` in underlying units (`N(d1)` for call, `N(d1) - 1` for put) |
+| `gamma` | `d2V/dF2` per USDC of the forward |
+| `vega` | `dV/dsigma` in USDC per 1 volatility point (`raw / 100`) |
+| `theta` | Time decay in USDC per day (`raw / 365`) |
+| `iv` | Implied volatility as a fraction (`0.8` = 80%); omitted at the intrinsic limit |
+| `position` | Each `unit` Greek scaled by `lots * lot * contractSize` |
+| `greeks` (totals) | Summed position-scaled option Greeks per underlying across all pages matching the query filters (futures, perpetuals and spot excluded) |
+
+## ADL and liquidation closes over REST
+
+- **Auto-deleveraging (ADL)**: pass `adl=true` to [`GET /api/v1/fills`](/rest/orders/list-fills/) to include `adlClose` reports (`type: "adlClose"`, with `lots`, `position`, `cash`, `atMark`) paged in store order alongside fills (`adl=false` by default).
+- **Liquidations**: liquidation order fills appear directly in [`GET /api/v1/fills`](/rest/orders/list-fills/) with `session: 0`, and the latest liquidation record is included in [`GET /api/v1/account`](/rest/account/get-account/).
+
+## FIX 4.4 and SBE roadmap
+
+Position and collateral queries over FIX 4.4 and SBE follow the same model (ADR 0024 section 8, scheduled for a follow-up release):
+
+- **FIX 4.4**: `RequestForPositions (35=AN)`, `RequestForPositionsAck (35=AO)` and `PositionReport (35=AP)` for positions; `CollateralInquiry (35=BB)` and `CollateralReport (35=BA)` for collateral and margin; option Greeks in user-defined `5000+` tags when requested.
+- **SBE**: request and response templates for paged positions and account collateral with an SBE schema version bump.

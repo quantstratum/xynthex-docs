@@ -16,7 +16,7 @@ Market data is opt in. After the [welcome](/websocket/connection/#welcome), send
 | `definitions` | Every `instrumentDefinition`, then `definitionsEnd` | `instrumentDefinition` and `instrumentStatus` of every instrument |
 | `reference` | One `refSnapshot` | `indexValue`, `optionForward`, `fixing`, `settlement` |
 
-Each live release that carries at least one message for your scopes ends with `releaseEnd`. Snapshot `mark` and `fundingRate` frames carry the `instSeq` of the accompanying `bookSnapshot`. Trades are not part of a snapshot: they arrive with the next release that executes them. For trade history, use [candles](/rest/candles/) and [`/trades`](/rest/trades/).
+Each live release that carries at least one message for your scopes ends with `releaseEnd`. Snapshot `mark` and `fundingRate` frames carry the `instSeq` of the accompanying `bookSnapshot`. Trades are not part of a snapshot: they arrive with the next release that executes them. For trade history, use [candles](/rest/market-data/get-candles/) and [`/trades`](/rest/market-data/list-trades/).
 
 Scopes are independent flags on the connection. An instrument covered by `all` keeps streaming after an `unsubscribe` of the `instruments` scope for it, and the other way round.
 

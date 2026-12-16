@@ -16,7 +16,7 @@ const isSplash = Astro.locals.starlightRoute.entry.data.template === 'splash';
     <span>Built by <strong>QuantStratum</strong> ·{' '}<a href="https://quantstratum.com" target="_blank" rel="noopener noreferrer">quantstratum.com ↗</a></span>
   </span>
   <span class="meta-right">
-    <span class="version">xynthex-docs v{pkg.version}</span> · © 2026 QuantStratum · MIT licensed
+    <span class="version">xynthex-docs v{pkg.docsVersion ?? pkg.version}</span> · © 2026 QuantStratum · MIT licensed
   </span>
 </footer>
 

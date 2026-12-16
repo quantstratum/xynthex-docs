@@ -230,7 +230,7 @@ Server to client. The reference state, on subscribe to `reference`.
 {"type":"refSnapshot","feedSeq":"48211","releaseT":"1799056880900000000","refSeq":"2","index":{"eventT":"1799056880800000000","value":"1500.000000","stale":false},"forwards":[{"expiry":"1806048000000000000","eventT":"1799056880800000000","value":"1501.000000"}],"fixings":[]}
 ```
 
-Settlement prices of past expiries are not in the snapshot; read them from [`GET /reference`](/rest/reference-data/#get-reference).
+Settlement prices of past expiries are not in the snapshot; read them from [`GET /reference`](/rest/reference/get-reference/).
 
 ## indexValue
 
@@ -325,4 +325,4 @@ Enumerated fields (`side`, `takerSide`, `kind`, `putCall`, `status`) may gain va
 
 ## Candles
 
-There is no candle stream on the WebSocket. Build bars from `trade` messages, and load history from [`GET /candles`](/rest/candles/#get-candleskey), joining at its `instSeq` cut.
+There is no candle stream on the WebSocket. Build bars from `trade` messages, and load history from [`GET /candles`](/rest/market-data/get-candles/), joining at its `instSeq` cut.
