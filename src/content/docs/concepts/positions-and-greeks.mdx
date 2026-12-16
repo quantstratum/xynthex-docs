@@ -22,10 +22,12 @@ Both the REST positions endpoints ([`GET /api/v1/positions`](/rest/account/list-
 - `entryPrice` (decimal): average entry price `basis / (lots * lot * contractSize)` in USDC per unit, rounded half-to-even to 12 places
 - `mark` (decimal): last published mark price (absent before the first mark)
 - `upnl` (`i128`): unrealised PnL at `mark`, quanta (absent with no mark)
-- `realised` (`i128`): cumulative realised PnL, quanta
+- `realised` (`i128`): cumulative realised PnL, quanta (excludes fees and funding)
 - `fees` (`i128`): cumulative trading fees, quanta (negative for net rebates)
 - `funding` (`i128`): cumulative funding received, quanta (negative if paid)
 - `im`, `mm` (`i128`): position initial and maintenance margin under M2, present on every REST row (`"0"` for spot and long options; absent under the scenario margin rule `xynthex-scenario-pm/1`; on WebSocket these remain in `collateral.margins`)
+
+In the web terminal's Positions panel, **Avg entry** shows `entryPrice`, **uPnL** shows `basis` valued at the displayed mark, and **rPnL net** shows `realised` minus `fees` (before funding), so it differs from the API's `realised` by the fees paid.
 
 ### Two `seq` clocks
 

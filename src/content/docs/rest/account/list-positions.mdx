@@ -60,7 +60,7 @@ Each `PositionView` carries:
 | `entryPrice` | decimal | no | Average entry price `basis / (lots * lot * contractSize)` in USDC per unit, rounded half-to-even to 12 places. |
 | `mark` | decimal | no | Last published mark price; absent before the first mark. |
 | `upnl` | `i128` | no | Unrealised PnL at `mark`, quanta; absent with no mark. |
-| `realised` | `i128` | yes | Cumulative realised PnL of the instrument's position, quanta. |
+| `realised` | `i128` | yes | Cumulative realised PnL of the instrument's position, quanta (excludes fees and funding; the web's **rPnL net** column displays `realised` minus `fees`). |
 | `fees` | `i128` | yes | Cumulative fees, quanta (negative for net rebates). |
 | `funding` | `i128` | yes | Cumulative funding received, quanta (negative if paid). |
 | `im` | `i128` | no | Initial margin under the M2 rule, cash quanta: present on every REST row under M2 (`"0"` for spot and long options). Absent under the scenario margin rule (`xynthex-scenario-pm/1`). |

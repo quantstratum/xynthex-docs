@@ -7,6 +7,11 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.2 (2026-12-16)
+
+- **Web Positions panel and rPnL net**: the web terminal's Positions panel reads average entry (`entryPrice`), uPnL and realized PnL directly from the WebSocket `collateral.positions` view (with fills derivation as fallback) and labels the realized PnL column **rPnL net** (`realised` minus `fees`, before funding; see [Positions and option Greeks](/concepts/positions-and-greeks/)).
+- **Web position Close button**: prepares a Market `reduceOnly` order on the opposite side for the full position size from any ticket mode (including the Stop tab).
+
 ## 1.2.1 (2026-12-16)
 
 - **Portfolio Greeks totals**: [`GET /api/v1/positions?includeGreeks=true`](/rest/account/list-positions/) now includes the linear `delta` (`lots * lot * contractSize`) of spot, future and perpetual positions in per-underlying `greeks` totals (with `gamma`, `vega`, `theta` = `0`); pass `kind=option` for options alone.
