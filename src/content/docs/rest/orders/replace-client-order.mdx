@@ -13,7 +13,7 @@ sidebar:
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 import Method from '../../../../components/Method.astro';
 
-Replaces the limit `price` and `qty` of an open order belonging to your REST session, addressed by `clOrdId`. An unknown `clOrdId` returns `400 UnknownOrderRef`.
+Replaces the limit `price` and `qty` of an open order belonging to your REST session, addressed by `clOrdId` (full cancel and replace, as FIX `35=G`). Both `price` and `qty` are required (`qty` is the new total quantity, filled lots included; omitting either returns `400 Unsupported` naming the missing field). An unknown `clOrdId` returns `400 UnknownOrderRef`.
 
 <Method put="/api/v1/client-orders/{clOrdId}" />
 
@@ -55,7 +55,7 @@ Generated reference: [`replaceOrderByClientId` in the OpenAPI document](/rest/op
 | 403 | `MissingScope`, `NotExternal` | Token lacks the `trade` scope, or the account is not open in the run. |
 | 404 | `UnknownInstrument`, `UnknownOrder` | Unknown instrument id, or order id not found. |
 | 409 | `DuplicateClOrdId` | `clOrdId` reused with a different request body. |
-| 422 | `PostOnlyWouldCross`, `ReduceOnlyWouldIncrease`, `InsufficientCollateral`, `BookRefused`, `NotOwner` | Venue rejected the order or action; see `reports` for details. |
+| 422 | `PriceBand`, `NotActive`, `PostOnlyWouldCross`, `ReduceOnlyWouldIncrease`, `InsufficientCollateral`, `BookRefused`, `NotOwner` | Venue rejected the order or action; see `reports` for details. |
 | 429 | `RateLimited` | Per-gateway rate limit exceeded; retry after backoff. |
 | 503 | `IngressFull`, `RunEnded:sealing`, `RunEnded` | Venue queue full or run ended. |
 

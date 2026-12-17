@@ -28,7 +28,8 @@ Repeating `POST /api/v1/orders` with the same `clOrdId` and the same body return
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `clOrdId` | `u64` | yes | Non-zero client order id, unique in your REST session for the run. |
-| `instrument` | `u32` | yes | Instrument id of the current run. |
+| `instrument` | `u32` | yes (or `symbol`) | Instrument id of the current run. May be omitted when `symbol` is given; if both are passed they must name the same instrument (`400 Unsupported`, `param: "symbol"` otherwise). |
+| `symbol` | string | yes (or `instrument`) | Instrument symbol (e.g. `XYZ-PERP`). Safe across runs even when per-run instrument ids change. |
 | `side` | string | yes | `buy` or `sell`. |
 | `qty` | `u64` | yes | Quantity in lots. |
 | `ordType` | string | yes | `limit` or `market`. |
@@ -82,7 +83,7 @@ Repeating `POST /api/v1/orders` with the same `clOrdId` and the same body return
 | 403 | `MissingScope`, `NotExternal` | Token lacks the `trade` scope, or the account is not open in the run. |
 | 404 | `UnknownInstrument`, `UnknownOrder` | Unknown instrument id, or order id not found. |
 | 409 | `DuplicateClOrdId` | `clOrdId` reused with a different request body. |
-| 422 | `PostOnlyWouldCross`, `ReduceOnlyWouldIncrease`, `InsufficientCollateral`, `BookRefused`, `NotOwner` | Venue rejected the order or action; see `reports` for details. |
+| 422 | `PriceBand`, `NotActive`, `PostOnlyWouldCross`, `ReduceOnlyWouldIncrease`, `InsufficientCollateral`, `BookRefused`, `NotOwner` | Venue rejected the order or action (e.g. resting order beyond the 5% linear price band, or expired instrument); see `reports` for details. |
 | 429 | `RateLimited` | Per-gateway rate limit exceeded; retry after backoff. |
 | 503 | `IngressFull`, `RunEnded:sealing`, `RunEnded` | Venue queue full or run ended. |
 

@@ -17,18 +17,26 @@ Every run has a `runId` (a UUID string). It is in the WebSocket `welcome`, in `G
 
 | Item | At a new run |
 |---|---|
-| Simulated clock and index level | Carry on (`startT` is the previous `endT` rounded up to the next minute; first index is the previous run's last; option strikes re-center on it) |
-| Cash and XYZ balances | Reset to the account's opening balance (`10,000,000` USDC and `100` XYZ by default) plus deposits made under **Profile & Funds**; trading PnL is not carried |
-| Positions, open orders, triggers, fills | Cleared; the previous run's are gone |
-| Sequence numbers (`seq`, `acctSeq`, `feedSeq`, `instSeq`) | Start again from `0` |
+| Simulated clock and index level | Carry on (`startT` is the previous `endT` rounded up to the next minute; first index is the previous run's last; option strikes re-center on it with round steps) |
+| Cash and XYZ balances | Carry over from the previous run (ADR 0026); negative cash is floored at `0` (not carried as debt). On a fresh venue restart that does not continue the previous run, accounts start from opening balances plus deposits. |
+| Open positions | Carry over by `symbol` (`lots`, `basis`, `entryPrice`) under the new run's instrument ids; carried option strikes remain listed even when the chain re-centers. A carried position whose expiry passed between runs is settled into cash at the previous run's last index and recorded in `settled` with `atRunStart: "<symbol>"`. |
+| Open orders and triggers | Cancelled at the run's end; do not carry over |
+| Fills and sequence numbers (`seq`, `acctSeq`, `feedSeq`, `instSeq`) | Start again from `0` |
 | Order sessions (web, WebSocket, FIX, SBE, REST) | Closed with the run; open a new one |
 | Account, id, profile, API keys, sign-in token, browser session | Kept |
 | Candles and market history | Kept by `symbol` (`GET /api/v1/candles` reaches back across runs) |
-| Instruments and ids | Listed fresh and renumbered in listing order each run; match by `symbol` |
+| Instruments and ids | Listed fresh and renumbered in listing order each run (`GET /api/v1/instruments` returns `runId`); match by `symbol` |
 
-### No series expires inside a run
+### Expiries settle inside a run
 
-A run never lists a series whose expiry (`08:00 UTC` of the simulated calendar) falls inside the run's window: when a run would contain the next expiry, it starts on time, leaves that date out, and lists the following one instead. On the public venue no option or future reaches its expiry and nothing settles: `settlementWindow` is never reached and the account's `settled` list stays empty. A dated series stops trading when the run before its expiry ends (which can be a few minutes before its nominal expiry); hold a dated instrument for its price moves within a run, not to expiry. Instrument ids are assigned in listing order each run, so always match instruments by `symbol` and re-read [`GET /api/v1/instruments`](/rest/instruments/list-instruments/) at each new run.
+Dated instruments expire at `08:00 UTC` of the simulated calendar (daily options every day, weekly future and options on Fridays, monthly and quarterly dates on theirs). A run lists every expiry after its start and settles any expiry that falls inside its window (ADR 0025):
+
+- **Settlement price**: average of the 1-second index fixings over `settlementWindow` (30 minutes) before expiry (cut to the part inside the run if the run starts inside the window). Market data streams each `fixing` and then `settlement`.
+- **Resting orders and triggers**: cancelled with `cancelReason: "expired"` (FIX tag 58 `Expired`, SBE `cancelReason` `11`) and `triggerCancelled` reason `expired`.
+- **Open positions**: closed at the settlement price (futures realize PnL against entry; options pay intrinsic value). The account view receives a `settled` update per position (also listed in `settled` on [`GET /api/v1/account`](/rest/account/get-account/)).
+- **Instrument status and rollover**: expiring instruments turn `Expired` (`instrumentStatus`) and their books close (subsequent orders reject with `NotActive`; an id never listed in the run rejects with `UnknownInstrument`). The next expiry date is listed at the same instant.
+
+Instrument ids are assigned in listing order each run, so always match instruments by `symbol` and re-read [`GET /api/v1/instruments`](/rest/instruments/list-instruments/) at each new run (or pass `symbol` directly on [`POST /api/v1/orders`](/rest/orders/place-order/)).
 
 ### Phases
 
@@ -81,15 +89,15 @@ When a run reaches `endT`:
 
 What a client must do:
 
-1. Treat `runEnded` (or a close during `sealing`) as the end of all run scoped state: drop books, orders, positions and the symbol to id map.
+1. Treat `runEnded` (or a close during `sealing`) as the end of the run's order sessions, resting orders, triggers and symbol-to-id map.
 2. Reconnect with backoff (for example 1 s doubling to 30 s, with jitter) until authentication succeeds and the `welcome` carries a new `runId`. Poll `GET /api/v1/status` to know when the next run is `live`.
-3. Resolve symbols to ids again, subscribe again, open a new order session and place orders again.
+3. Re-read `GET /api/v1/instruments` and your account view (`GET /api/v1/account`, `GET /api/v1/positions`): your balances and open positions carry over under the new run's instrument ids. Open a new order session and place orders and triggers afresh with new `clOrdId`s.
 
 ### Accounts in a new run
 
-An account is opened in a run when the account service admits it: when the account is created, when you sign in, and each time the web application starts a trading session. The account starts with the starting balances (10,000,000 USDC and 100 XYZ).
+An account is opened in a run when the account service admits it: when the account is created, when you sign in, and each time the web application starts a trading session. New accounts start with 10,000,000 USDC and 100 XYZ.
 
-Since 1.0.1 the venue keeps every account it has admitted and declares it again at the start of each new run, so a program that reconnects with the token it already holds can open an order session at once, without signing in again. A kept account starts each run with its opening balances plus the deposits accepted since; positions, open orders and realised PnL do not carry over. A temporary account is forgotten when it is retired (logout or expiry).
+When a run continues the previous one (ADR 0026), every admitted account is carried into the new run with its ending cash (floored at `0`), XYZ and open positions (matched by symbol, keeping carried option strikes listed). Margin is computed afresh at the new marks. Open orders, triggers, fills and sequence numbers start afresh. A temporary account is forgotten when it is retired (logout or expiry).
 
 If an order session is still refused with `UnknownAccount` (an account the venue could not declare, or one created while the venue was restarting), have the account opened again (sign in to or reload the web application) and retry with backoff. Account scoped REST endpoints answer `NotExternal` in the same case.
 

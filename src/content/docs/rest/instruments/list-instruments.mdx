@@ -29,6 +29,7 @@ Generated reference: [`listInstruments` in the OpenAPI document](/rest/openapi/o
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `runId` | string | yes | Run UUID that these instrument ids belong to (ids are assigned per run). |
 | `instruments` | array | yes | Instrument definitions in id order (`instrument`, `symbol`, `kind`, `underlying`, `quote`, `settlement`, `contractSize`, `tick`, `lot`, `minQty`, `maxQty`, `tradeStatus`, `expiry`, `strike`, `optionType`). |
 | `past` | array | for `status=all` | Historical instrument symbols from earlier runs. |
 | `feedSeq`, `releaseT` | `u64` | yes | Release the answer is current to. |

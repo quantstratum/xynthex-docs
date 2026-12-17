@@ -34,6 +34,14 @@ Limit orders support `postOnly` (rejects with `PostOnlyWouldCross` instead of ta
 
 A market order ignores `tif`.
 
+## Price band (linear books)
+
+On spot, futures and perpetual books, every order is banded within **5%** of the instrument's last mark on the liquidity-taking side (ADR 0027): a buy may not be priced above `mark * 1.05`, and a sell may not be priced below `mark * 0.95` (on the tick grid). A buy far below the mark or a sell far above it can still rest.
+
+- **Resting limit orders and replaces** priced beyond the band are rejected with `PriceBand` (`422` on REST) and nothing trades.
+- **Market, IOC and FOK orders** are clipped to the band: they trade what is available inside the band, any remainder is cancelled with `cancelReason: "priceBand"` (WebSocket `priceBand`, FIX tag 58 `PriceBand`, SBE `cancelReason` `12`), and if nothing inside the band can trade they are rejected with `PriceBand`.
+- Bots, liquidations and trigger child orders go through the same check.
+
 ## Order size
 
 Quantity is a whole number of lots in `[minQty, maxQty]` of the instrument (1 to 1,000,000 lots in 1.0.0), else `QuantityOutOfRange`. One exception, the **dust close**: an order below `minQty` is accepted when it is immediate (market, IOC or FOK), reduces the account's position on that instrument, and is no larger than the position. It closes a remainder smaller than one minimum order. A replace always applies the plain `[minQty, maxQty]` range.

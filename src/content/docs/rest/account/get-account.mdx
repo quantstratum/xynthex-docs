@@ -29,7 +29,7 @@ Requires an API key with the `trade` scope (`401 NotAuthorized` without a valid 
 | `positionCount` | integer | yes | Number of open positions at `seq`. |
 | `collateral` | object or null | yes | Last released collateral totals (`null` before the first view). |
 | `liquidation` | object or null | yes | Last liquidation record (`null` when none). |
-| `settled` | array | yes | Account's last settlements at expiry, oldest first. |
+| `settled` | array | yes | Account's last settlements at expiry, oldest first. A position carried from the previous run and settled at the run change carries `instrument: 0` and `atRunStart: "<symbol>"`. |
 
 `collateral` (`CollateralTotals`):
 

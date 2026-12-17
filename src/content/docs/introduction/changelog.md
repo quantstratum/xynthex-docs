@@ -7,6 +7,35 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.11 (2026-12-17)
+
+- **Round option strike steps**: option strike spacing derived from a carried index now snaps to round steps (`1`, `2`, `5`, then `{1, 2, 2.5, 5} x 10^k`), while carried off-lattice strikes stay listed.
+
+## 1.2.10 (2026-12-17)
+
+- **5% linear price band** (ADR 0027): orders on spot, futures and perpetual books are banded within 5% of the last mark (`mark * 1.05` for buys, `mark * 0.95` for sells). Resting orders and replaces beyond the band reject with `PriceBand`; market, IOC and FOK orders clip to the band with remainder cancelled as `priceBand` (FIX `PriceBand`, SBE `cancelReason` `12`) or reject `PriceBand` if nothing can trade ([Orders](/concepts/orders/#price-band-linear-books)).
+
+## 1.2.9 (2026-12-17)
+
+- **Run-change settlement visibility**: carried positions whose expiry passed between runs now appear in `settled` on [`GET /api/v1/account`](/rest/account/get-account/) and WebSocket account view with `instrument: 0` and `atRunStart: "<symbol>"`, and are counted in the web run-change notice.
+
+## 1.2.8 (2026-12-17)
+
+- **Carried option strikes stay listed**: when a new run re-centers option chains, carried option strikes (call and put) remain listed in their expiry's chain so open positions carry over rather than settling early.
+
+## 1.2.7 (2026-12-16)
+
+- **Accounts carry balances and positions across runs** (ADR 0026): continuing runs carry each account's cash (floored at `0`), XYZ and open positions (`lots`, `basis`, `entryPrice`, matched by `symbol`); open orders and triggers still cancel at run end ([Runs and sessions](/concepts/runs-and-sessions/)).
+- **Order entry by `symbol` and `runId` on instruments**: [`POST /api/v1/orders`](/rest/orders/place-order/) accepts `symbol` in place of `instrument`, and [`GET /api/v1/instruments`](/rest/instruments/list-instruments/) returns `runId`.
+
+## 1.2.6 (2026-12-16)
+
+- **Expiries settle inside a run** (ADR 0025): runs now list and settle expiries falling within their span at `08:00 UTC` simulated time (TWAP over `settlementWindow`), cancelling resting orders/triggers with `expired` (FIX `Expired`, SBE `cancelReason` `11`), settling open positions, transitioning expired instruments to `Expired` (`NotActive` on new orders), and listing the next expiry immediately ([Runs and sessions](/concepts/runs-and-sessions/#expiries-settle-inside-a-run)).
+
+## 1.2.5 (2026-12-16)
+
+- **Web "Realized this run" fallback**: when web fills are missing (e.g. REST orders or closed web session), the account store detects unexplained position changes and falls back to open positions' `rPnL net` (labelled "open positions only") or `n/a`.
+
 ## 1.2.4 (2026-12-16)
 
 - **Runs lifecycle documentation and notices**: documented default run length, what resets vs carries over at each new run (balances reset to opening funds plus deposits; positions, orders, triggers and fills clear; candles and API keys persist), why no series expires inside a run (series whose `08:00 UTC` expiry falls in the run window are not listed), and per-run instrument id renumbering ([Runs and sessions](/concepts/runs-and-sessions/)). The web's "New run started" notice and login page reflect the balance reset.

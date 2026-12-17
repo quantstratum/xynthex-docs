@@ -50,8 +50,7 @@ Generated reference: [`listFills` in the OpenAPI document](/rest/openapi/operati
 |---|---|---|
 | 400 | `Unsupported` | Invalid query parameter (`from`, `limit`, `adl`). Response includes optional `param` and `detail` fields naming the parameter and expected value. Unknown query parameters are ignored. |
 | 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
-| 403 | `NotExternal` | Account is not open in the current run. |
-| 404 | `UnknownOrder` | Order id or `clOrdId` not found. |
+| 403 | `MissingScope`, `NotExternal` | Token lacks the `trade` scope, or account is not open in the current run. |
 | 429 | `RateLimited` | Per-gateway rate limit exceeded. |
 | 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded` | Account view unavailable or run ended. |
 

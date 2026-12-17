@@ -189,7 +189,7 @@ Responses allow only the exchange's own web origin (`Access-Control-Allow-Origin
 
 ## Runs
 
-Xynthex operates in **runs** (about 20 minutes each by default). Each run has a `runId` and moves through `starting`, `live`, `sealing` and `ended` ([`GET /status`](/rest/run/status/)). At each new run, prices and the simulated clock carry on while each account's balances reset to its starting funds plus deposits and all positions, orders, triggers and sequence numbers start fresh; no expiry falls inside a run. Instrument ids are renumbered per run: match instruments by `symbol` and re-read [`GET /api/v1/instruments`](/rest/instruments/list-instruments/). See [Runs and sessions](/concepts/runs-and-sessions/).
+Xynthex operates in **runs** (about 20 minutes each by default). Each run has a `runId` and moves through `starting`, `live`, `sealing` and `ended` ([`GET /status`](/rest/run/status/)). At each new run, prices, balances and open positions carry over (matched by `symbol`), while open orders, triggers, fills and sequence numbers start fresh. Expiries inside a run settle at `08:00 UTC` simulated time. Instrument ids are renumbered per run: [`GET /instruments`](/rest/instruments/list-instruments/) returns `runId`, and [`POST /orders`](/rest/orders/place-order/) accepts `symbol` directly. See [Runs and sessions](/concepts/runs-and-sessions/).
 
 ## Example
 
