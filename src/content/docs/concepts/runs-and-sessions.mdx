@@ -21,7 +21,7 @@ Every run has a `runId` (a UUID string). It is in the WebSocket `welcome`, in `G
 | Cash and XYZ balances | Carry over from the previous run (ADR 0026); negative cash is floored at `0` (not carried as debt). On a fresh venue restart that does not continue the previous run, accounts start from opening balances plus deposits. |
 | Open positions | Carry over by `symbol` (`lots`, `basis`, `entryPrice`) under the new run's instrument ids; carried option strikes remain listed even when the chain re-centers. A carried position whose expiry passed between runs is settled into cash at the previous run's last index and recorded in `settled` with `atRunStart: "<symbol>"`. |
 | Open orders and triggers | Cancelled at the run's end; do not carry over |
-| Fills and sequence numbers (`seq`, `acctSeq`, `feedSeq`, `instSeq`) | Start again from `0` |
+| Fills and sequence numbers (`seq`, `acctSeq`, `feedSeq`, `instSeq`) | Start again from `0`; earlier runs' fills remain readable via [`GET /api/v1/runs`](/rest/run/list-runs/) and [`GET /api/v1/fills?runId=`](/rest/orders/list-fills/), and [`GET /api/v1/account`](/rest/account/get-account/) carries `previousRun` totals |
 | Order sessions (web, WebSocket, FIX, SBE, REST) | Closed with the run; open a new one |
 | Account, id, profile, API keys, sign-in token, browser session | Kept |
 | Candles and market history | Kept by `symbol` (`GET /api/v1/candles` reaches back across runs) |
@@ -97,7 +97,7 @@ What a client must do:
 
 An account is opened in a run when the account service admits it: when the account is created, when you sign in, and each time the web application starts a trading session. New accounts start with 10,000,000 USDC and 100 XYZ.
 
-When a run continues the previous one (ADR 0026), every admitted account is carried into the new run with its ending cash (floored at `0`), XYZ and open positions (matched by symbol, keeping carried option strikes listed). Margin is computed afresh at the new marks. Open orders, triggers, fills and sequence numbers start afresh. A temporary account is forgotten when it is retired (logout or expiry).
+When a run continues the previous one (ADR 0026), every admitted account is carried into the new run with its ending cash (floored at `0`), XYZ and open positions (matched by symbol, keeping carried option strikes listed). Margin is computed afresh at the new marks. Open orders and triggers end with the run; fills and sequence numbers start afresh, while earlier runs' fills remain readable via [`GET /api/v1/fills?runId=`](/rest/orders/list-fills/) and `GET /api/v1/account` exposes `previousRun` totals. A temporary account is forgotten when it is retired (logout or expiry).
 
 If an order session is still refused with `UnknownAccount` (an account the venue could not declare, or one created while the venue was restarting), have the account opened again (sign in to or reload the web application) and retry with backoff. Account scoped REST endpoints answer `NotExternal` in the same case.
 

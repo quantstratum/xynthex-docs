@@ -30,6 +30,7 @@ Requires an API key with the `trade` scope (`401 NotAuthorized` without a valid 
 | `collateral` | object or null | yes | Last released collateral totals (`null` before the first view). |
 | `liquidation` | object or null | yes | Last liquidation record (`null` when none). |
 | `settled` | array | yes | Account's last settlements at expiry, oldest first. A position carried from the previous run and settled at the run change carries `instrument: 0` and `atRunStart: "<symbol>"`. |
+| `previousRun` | object | no | Present when the account was carried from the previous run (ADR 0026): `{ runId, realised, fees, funding }` (totals in cash quanta from that run; query its fills with [`GET /api/v1/fills?runId=`](/rest/orders/list-fills/)). |
 
 `collateral` (`CollateralTotals`):
 

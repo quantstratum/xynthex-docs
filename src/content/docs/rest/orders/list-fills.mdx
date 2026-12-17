@@ -26,6 +26,7 @@ Generated reference: [`listFills` in the OpenAPI document](/rest/openapi/operati
 | `from` | `u64` | no | Starting store position (`acctSeq`), default `1`. |
 | `limit` | integer | no | Maximum fills returned, `1` to `1,000` (default `1,000`). |
 | `adl` | bool | no | `true` also includes auto-deleveraging closes (`type: "adlClose"`, with `lots`, `position`, `cash`, `atMark`) in their store order alongside fills; `false` (default) lists fills only. Liquidation order fills already appear with `session: 0`. |
+| `runId` | string | no | Earlier run id from [`GET /api/v1/runs`](/rest/run/list-runs/): reads that run's fills from the history store with the same `acctSeq`s and paging (the newest 100,000 fills per account are retained across runs by default). Passing the current run's id reads the current run. |
 
 ## Response
 
@@ -35,6 +36,7 @@ Generated reference: [`listFills` in the OpenAPI document](/rest/openapi/operati
 | `through` | `u64` | yes | Last store position read; request next page with `from = through + 1`. |
 | `latest` | `u64` | yes | Latest store position available. |
 | `oldest` | `u64` | no | Oldest position still kept, set when `from` asked for an evicted position. |
+| `runId` | string | no | Present when `runId` was queried: the earlier run id this page belongs to. |
 
 ```json title="200 OK · response.json"
 {
@@ -48,11 +50,12 @@ Generated reference: [`listFills` in the OpenAPI document](/rest/openapi/operati
 
 | HTTP | Reason | When |
 |---|---|---|
-| 400 | `Unsupported` | Invalid query parameter (`from`, `limit`, `adl`). Response includes optional `param` and `detail` fields naming the parameter and expected value. Unknown query parameters are ignored. |
+| 400 | `Unsupported` | Invalid query parameter (`from`, `limit`, `adl`, `runId`). Response includes optional `param` and `detail` fields naming the parameter and expected value. Unknown query parameters are ignored. |
 | 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
 | 403 | `MissingScope`, `NotExternal` | Token lacks the `trade` scope, or account is not open in the current run. |
+| 404 | `UnknownRun` | Unknown `runId` in the history store (`param: "runId"`). |
 | 429 | `RateLimited` | Per-gateway rate limit exceeded. |
-| 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded` | Account view unavailable or run ended. |
+| 503 | `Unsupported:history`, `IngressFull:hub`, `RunEnded:sealing`, `RunEnded` | History store unavailable (with `runId`), account view unavailable, or run ended. |
 
 ## Examples
 

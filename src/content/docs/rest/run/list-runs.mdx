@@ -1,0 +1,64 @@
+---
+title: "List runs"
+description: "GET /api/v1/runs: list runs stored in the history store newest first, with status and simulated/wall timestamps for querying historical fills."
+eyebrow: "REST API / RUN"
+sidebar:
+  label: "/runs"
+  badge:
+    text: GET
+    variant: success
+  order: 3
+---
+
+import Method from '../../../../components/Method.astro';
+
+Returns the runs recorded in the history store, newest first (including the current `running` run), so you can pass an earlier `runId` to [`GET /api/v1/fills?runId=`](/rest/orders/list-fills/) and audit cash movements from previous runs. Page backward using `before = next` until `next` is `null`.
+
+<Method get="/api/v1/runs" />
+
+Generated reference: [`listRuns` in the OpenAPI document](/rest/openapi/operations/listruns/).
+
+Requires an API key with the `trade` scope (`401 NotAuthorized` without a valid key; `403 MissingScope` with an `account`-only key).
+
+## Query parameters
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `before` | `u64` | no | Opaque cursor (`next` from the previous page) to fetch older runs. |
+| `limit` | integer | no | Maximum runs returned, `1` to `100` (default `100`). |
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `runs` | array | yes | `RunRow` entries, newest first. |
+| `next` | `u64` or null | yes | Cursor for the next (older) page (`before`); `null` on the last page. |
+
+Each `RunRow` carries:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `runId` | string | yes | Run UUID (`runId` for [`GET /api/v1/fills?runId=`](/rest/orders/list-fills/)). |
+| `status` | string | yes | `running`, `ended` (sealed), or `interrupted` (stopped without ending cleanly). |
+| `startWall` | `u64` | yes | Run start, wall clock, Unix ns. |
+| `endWall` | `u64` or null | yes | Run end, wall clock, Unix ns; `null` while `running`. |
+| `startT` | `u64` | yes | First instant, simulated ns. |
+| `endT` | `u64` or null | yes | Last instant, simulated ns; `null` while `running`. |
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 400 | `Unsupported` | Invalid `before` or `limit` (includes optional `param` and `detail`). Unknown query parameters are ignored. |
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 403 | `MissingScope`, `NotExternal` | Token lacks the `trade` scope, or is not bound to a trading account. |
+| 404 | `Unsupported` | REST order entry is disabled on this server. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded; retry after `Retry-After`. |
+| 503 | `Unsupported:history` | History store is disabled or unavailable. |
+
+## Example
+
+```bash
+curl -s "https://xynthex.quantstratum.com/api/v1/runs?limit=5" \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```

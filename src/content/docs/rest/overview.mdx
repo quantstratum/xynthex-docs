@@ -33,6 +33,7 @@ https://xynthex.quantstratum.com/api/v1
 |---|---|---|---|---|---|
 | GET | `/status` | none | Run phase, run id and times | [Run status](/rest/run/status/) | [`getStatus`](/rest/openapi/operations/getstatus/) |
 | GET | `/run` | token | Run constants, speed, lag, economics | [Run constants](/rest/run/run/) | [`getRun`](/rest/openapi/operations/getrun/) |
+| GET | `/runs` | account token (`trade`) | Historical and current runs for fill history | [List runs](/rest/run/list-runs/) | [`listRuns`](/rest/openapi/operations/listruns/) |
 | GET | `/instruments` | token | Every instrument definition | [List instruments](/rest/instruments/list-instruments/) | [`listInstruments`](/rest/openapi/operations/listinstruments/) |
 | GET | `/instruments/{id}` | token | One instrument definition | [Get instrument](/rest/instruments/get-instrument/) | [`getInstrument`](/rest/openapi/operations/getinstrument/) |
 | GET | `/reference` | token | Index, forwards, open fixings, settlements | [Reference snapshot](/rest/reference/get-reference/) | [`getReference`](/rest/openapi/operations/getreference/) |
@@ -189,7 +190,7 @@ Responses allow only the exchange's own web origin (`Access-Control-Allow-Origin
 
 ## Runs
 
-Xynthex operates in **runs** (about 20 minutes each by default). Each run has a `runId` and moves through `starting`, `live`, `sealing` and `ended` ([`GET /status`](/rest/run/status/)). At each new run, prices, balances and open positions carry over (matched by `symbol`), while open orders, triggers, fills and sequence numbers start fresh. Expiries inside a run settle at `08:00 UTC` simulated time. Instrument ids are renumbered per run: [`GET /instruments`](/rest/instruments/list-instruments/) returns `runId`, and [`POST /orders`](/rest/orders/place-order/) accepts `symbol` directly. See [Runs and sessions](/concepts/runs-and-sessions/).
+Xynthex operates in **runs** (about 20 minutes each by default). Each run has a `runId` and moves through `starting`, `live`, `sealing` and `ended` ([`GET /status`](/rest/run/status/)). At each new run, prices, balances and open positions carry over (matched by `symbol`), while open orders, triggers and sequence numbers start fresh; earlier runs' fills remain readable via [`GET /runs`](/rest/run/list-runs/) and [`GET /fills?runId=`](/rest/orders/list-fills/). Expiries inside a run settle at `08:00 UTC` simulated time. Instrument ids are renumbered per run: [`GET /instruments`](/rest/instruments/list-instruments/) returns `runId`, and [`POST /orders`](/rest/orders/place-order/) accepts `symbol` directly. See [Runs and sessions](/concepts/runs-and-sessions/).
 
 ## Example
 

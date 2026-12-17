@@ -7,6 +7,12 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.12 (2026-12-17)
+
+- **Historical fills across runs** (ADR 0026 addendum): added [`GET /api/v1/runs`](/rest/run/list-runs/) (newest-first paged list of runs with `before` cursor and `status`: `running`, `ended`, `interrupted`) and `runId` query parameter on [`GET /api/v1/fills`](/rest/orders/list-fills/) to read earlier runs' fills and ADL closes with the same `acctSeq`s and paging (`404 UnknownRun` for unknown ids; 100,000 fills per account retained across runs by default). `/api/v1/status` reports `history.accountDropped`.
+- **Previous run totals**: [`GET /api/v1/account`](/rest/account/get-account/) includes `previousRun` (`{ runId, realised, fees, funding }`) for accounts carried from the prior run.
+- **Replace order semantics**: clarified that [`PUT /api/v1/orders/{orderId}`](/rest/orders/replace-order/) and [`PUT /api/v1/client-orders/{clOrdId}`](/rest/orders/replace-client-order/) perform a full cancel-and-replace requiring both `price` and `qty`.
+
 ## 1.2.11 (2026-12-17)
 
 - **Round option strike steps**: option strike spacing derived from a carried index now snaps to round steps (`1`, `2`, `5`, then `{1, 2, 2.5, 5} x 10^k`), while carried off-lattice strikes stay listed.
