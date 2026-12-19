@@ -7,6 +7,10 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.17 (2026-12-19)
+
+- **Time-varying live market activity**: added a deterministic market activity factor (`ActivitySpec::live`) scaling noise trader and limit-taker order rates on live runs (combining a log-space Ornstein-Uhlenbeck regime, Hawkes-like bursts after large index moves or prints, and UTC hour seasonality, bounded between `0.15x` and `6x` base rate while preserving hourly average volume). No public API schema changes.
+
 ## 1.2.16 (2026-12-19)
 
 - **Automatic web order session reopen across runs**: the web app now automatically reopens its order session in the new run (with the same cancel-on-disconnect choice) once the run is `live`, provided the session was open when the previous run ended. If reopening is refused, the order ticket displays **Reopen order session** directly in place of Buy/Sell, and the run-change notice is informational with Dismiss only ([Runs and sessions](/concepts/runs-and-sessions/#what-carries-over-between-runs)).
