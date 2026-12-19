@@ -7,6 +7,18 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.16 (2026-12-19)
+
+- **Automatic web order session reopen across runs**: the web app now automatically reopens its order session in the new run (with the same cancel-on-disconnect choice) once the run is `live`, provided the session was open when the previous run ended. If reopening is refused, the order ticket displays **Reopen order session** directly in place of Buy/Sell, and the run-change notice is informational with Dismiss only ([Runs and sessions](/concepts/runs-and-sessions/#what-carries-over-between-runs)).
+
+## 1.2.15 (2026-12-19)
+
+- **Aggregated chart fill markers**: fills on the web chart are grouped into one marker per bar and side (`B` or `S` plus the total filled quantity in that bar) instead of stacking one arrow per fill.
+
+## 1.2.14 (2026-12-19)
+
+- **Multi-timeframe chart history on instrument switch**: switching instruments on a timeframe above 1s now retains and applies the timeframe candle history request even before the instrument's first stream message arrives.
+
 ## 1.2.13 (2026-12-19)
 
 - **Layered market makers and varied taker population**: the live market now runs multiple distinct market makers on every linear book (`MarketProfile::LAYERED`: six extra makers on `XYZ-PERP`, three on spot and each future, resting deeper liquidity inside the 5% price band with rapid replenishment) alongside a varied taker population (`TakerProfile::live`: noise, momentum, mean-reverting, limit-order and parity/relation arbitrage agents).

@@ -22,7 +22,7 @@ Every run has a `runId` (a UUID string). It is in the WebSocket `welcome`, in `G
 | Open positions | Carry over by `symbol` (`lots`, `basis`, `entryPrice`) under the new run's instrument ids; carried option strikes remain listed even when the chain re-centers. A carried position whose expiry passed between runs is settled into cash at the previous run's last index and recorded in `settled` with `atRunStart: "<symbol>"`. |
 | Open orders and triggers | Cancelled at the run's end; do not carry over |
 | Fills and sequence numbers (`seq`, `acctSeq`, `feedSeq`, `instSeq`) | Start again from `0`; earlier runs' fills remain readable via [`GET /api/v1/runs`](/rest/run/list-runs/) and [`GET /api/v1/fills?runId=`](/rest/orders/list-fills/), and [`GET /api/v1/account`](/rest/account/get-account/) carries `previousRun` totals |
-| Order sessions (web, WebSocket, FIX, SBE, REST) | Closed with the run; open a new one |
+| Order sessions (web, WebSocket, FIX, SBE, REST) | Closed with the run; open a new one (the web app automatically reopens its own session once the new run is `live` with the same cancel-on-disconnect choice, unless you closed it yourself; if reopening is refused, the order ticket shows **Reopen order session**) |
 | Account, id, profile, API keys, sign-in token, browser session | Kept |
 | Candles and market history | Kept by `symbol` (`GET /api/v1/candles` reaches back across runs) |
 | Instruments and ids | Listed fresh and renumbered in listing order each run (`GET /api/v1/instruments` returns `runId`); match by `symbol` |
