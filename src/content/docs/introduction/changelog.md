@@ -7,6 +7,13 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.13 (2026-12-19)
+
+- **Layered market makers and varied taker population**: the live market now runs multiple distinct market makers on every linear book (`MarketProfile::LAYERED`: six extra makers on `XYZ-PERP`, three on spot and each future, resting deeper liquidity inside the 5% price band with rapid replenishment) alongside a varied taker population (`TakerProfile::live`: noise, momentum, mean-reverting, limit-order and parity/relation arbitrage agents).
+- **Historical fills validation and `latest` alignment**: [`GET /api/v1/fills?runId=`](/rest/orders/list-fills/) returns `400 Unsupported` (`param: "runId"`) when `runId` is not a valid UUID and `404 UnknownRun` for an unknown UUID. For an earlier `ended` run, `latest` now matches the account's last report `acctSeq` as served live (rather than only its last stored fill).
+- **Settlement TWAP window carry across runs** (ADR 0025 addendum): an expiry whose 30-minute `settlementWindow` spans a run boundary now carries its fixings across runs and settles at the full-window TWAP ([Runs and sessions](/concepts/runs-and-sessions/#expiries-settle-inside-a-run)).
+- **Web chart multi-timeframe history**: timeframes above 1s read their own candle history from `GET /api/v1/candles/{id}?tf=<tf>` across runs (up to 10,000 bars per timeframe), and the timeframe selector adds `1h`, `4h` and `1d`.
+
 ## 1.2.12 (2026-12-17)
 
 - **Historical fills across runs** (ADR 0026 addendum): added [`GET /api/v1/runs`](/rest/run/list-runs/) (newest-first paged list of runs with `before` cursor and `status`: `running`, `ended`, `interrupted`) and `runId` query parameter on [`GET /api/v1/fills`](/rest/orders/list-fills/) to read earlier runs' fills and ADL closes with the same `acctSeq`s and paging (`404 UnknownRun` for unknown ids; 100,000 fills per account retained across runs by default). `/api/v1/status` reports `history.accountDropped`.
