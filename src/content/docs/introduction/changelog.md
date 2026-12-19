@@ -7,6 +7,10 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.18 (2026-12-19)
+
+- **API key scope help text**: clarified in the web API keys panel that a `trade` key reads its own account (balances, positions, fills) on `/api/v1`, while `account` is for managing the account (keys, deposits, profile, cancel on disconnect) ([Accounts and API keys](/concepts/accounts-and-keys/#create-a-key)). No API schema changes.
+
 ## 1.2.17 (2026-12-19)
 
 - **Time-varying live market activity**: added a deterministic market activity factor (`ActivitySpec::live`) scaling noise trader and limit-taker order rates on live runs (combining a log-space Ornstein-Uhlenbeck regime, Hawkes-like bursts after large index moves or prints, and UTC hour seasonality, bounded between `0.15x` and `6x` base rate while preserving hourly average volume). No public API schema changes.

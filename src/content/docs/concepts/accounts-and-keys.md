@@ -89,7 +89,7 @@ See [Authentication](/concepts/authentication/) for the details of each.
 |---|---|
 | Format | `<payload>.<signature>`, both base64url without padding; the signature is Ed25519 |
 | Lifetime | 90 days by default; at least 1 hour and at most 365 days. A temporary account's key expires no later than the account. |
-| Scope | One account; explicit scopes (e.g. `trade` for `/api/v1` and trading gateways, `account` for `/auth` account endpoints). Calling `/api/v1` with an `account`-only key returns `403 MissingScope`. |
+| Scope | One account; explicit scopes: `trade` covers trading gateways and `/api/v1` (including reading the account's own balances, positions and fills), while `account` covers `/auth` account management (API keys, deposits, profile and cancel-on-disconnect settings). Calling `/api/v1` with an `account`-only key returns `403 MissingScope`. |
 | Capped expiry | When a requested expiry exceeds the allowed maximum (such as a temporary account's lifetime), `POST /auth/api-keys` caps the expiry and flags `capped: true` in the response. |
 | Listed as | id, label, prefix, suffix, scopes, profile, expiry, creation time |
 
