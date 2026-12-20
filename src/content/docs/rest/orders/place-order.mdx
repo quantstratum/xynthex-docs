@@ -33,8 +33,8 @@ Repeating `POST /api/v1/orders` with the same `clOrdId` and the same body return
 | `side` | string | yes | `buy` or `sell`. |
 | `qty` | `u64` | yes | Quantity in lots. |
 | `ordType` | string | yes | `limit` or `market`. |
-| `price` | `u128` | for `limit` | Limit price in integer ticks. Omit for `market`. |
-| `tif` | string | no | Limit time in force: `gtc` (default), `ioc` or `fok`. Omit for `market`. |
+| `price` | `u128` | for `limit` | Limit price in integer ticks. Must be omitted for `market` (a nonzero `price` on a market order returns `400 InvalidPrice` with `param: "price"`). |
+| `tif` | string | no | Limit time in force: `gtc` (default), `ioc` or `fok`. Must be omitted for `market` (passing `tif` on a market order returns `400 Unsupported` with `param: "tif"`). |
 | `postOnly` | bool | no | Limit only: reject with `PostOnlyWouldCross` instead of crossing the book. Default `false`. |
 | `reduceOnly` | bool | no | Only reduce an existing position; reject with `ReduceOnlyWouldIncrease` otherwise. Default `false`. |
 

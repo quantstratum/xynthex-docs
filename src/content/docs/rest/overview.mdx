@@ -147,7 +147,7 @@ An error without reports is a JSON object with `reason`:
 
 `reason` is a stable name, sometimes followed by `:` and a detail (`IngressFull:hub`). Match on the part before the colon.
 
-On `GET /api/v1/positions`, `/positions/{positionId}`, `/fills`, `/orders/{orderId}` and `/client-orders/{clOrdId}`, an invalid query or path parameter returns `400 Unsupported` with two optional fields: `param` (the parameter or path id) and `detail` (what it expects, for humans):
+On `GET /api/v1/positions`, `/positions/{positionId}`, `/fills`, `/orders/{orderId}`, `/client-orders/{clOrdId}`, `/candles/{key}` and `/index`, an invalid query or path parameter returns `400 Unsupported` with two optional fields: `param` (the parameter or path id) and `detail` (what it expects, for humans):
 
 ```json
 {"reason":"Unsupported","param":"limit","detail":"1 to 1000"}

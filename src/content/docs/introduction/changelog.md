@@ -7,6 +7,12 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.21 (2026-12-20)
+
+- **Reject `tif` on REST market orders**: [`POST /api/v1/orders`](/rest/orders/place-order/) now refuses a `tif` field on a market order with `400 Unsupported` (`param: "tif"`) instead of ignoring it (WebSocket, SBE and FIX continue to ignore TIF on market orders).
+- **Named 400 errors on candles and index**: [`GET /api/v1/candles/{key}`](/rest/market-data/get-candles/) and [`GET /api/v1/index`](/rest/market-data/get-index/) now include `param` and `detail` on `400 Unsupported` for `tf`, `from`, `to` and `limit` (listing the supported timeframes for `tf`).
+- **Web deploy notice**: the "A new version is available" banner now also detects CSS-only deploys by comparing the entry stylesheet hash alongside the entry script.
+
 ## 1.2.20 (2026-12-19)
 
 - **Order session takeover**: WebSocket `openSession` accepts an optional `"takeover": true` flag (default `false`). When the account is at its interactive session limit, the gateway closes the oldest open interactive session of the same account as a `logout` (applying its cancel-on-disconnect rule; never closing a REST session) and opens the new session once the close completes. The displaced connection receives `sessionClosed` with `closeReason: "takenOver"` (stored reports record `logout`). In the web app, `SessionLimit` now offers **Take over session** in the order ticket, and a displaced tab stays closed until manually reopened ([WebSocket order entry](/websocket/order-entry/#opensession), [Runs and sessions](/concepts/runs-and-sessions/#opening-a-websocket-session)).

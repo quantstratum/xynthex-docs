@@ -1,6 +1,6 @@
 {
   "repository": "quantstratum/xynthex",
-  "ref": "v1.2.20",
+  "ref": "v1.2.21",
   "files": {
     "openapi/xynthex.json": "public/openapi/xynthex.json",
     "openapi/xynthex-auth.json": "public/openapi/xynthex-auth.json"

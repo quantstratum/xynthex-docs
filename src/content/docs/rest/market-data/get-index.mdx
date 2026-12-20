@@ -42,6 +42,7 @@ Generated reference: [`getIndexCandles` in the OpenAPI document](/rest/openapi/o
 
 | HTTP | Reason | When |
 |---|---|---|
+| 400 | `Unsupported` | Invalid `tf`, `from`, `to`, `limit` or `segment`. For `tf`, `from`, `to` and `limit`, the response includes `param` and `detail` (for `tf`: `1s, 5s, 15s, 1m, 5m, 15m, 1h, 4h or 1d`). |
 | 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
 | 429 | `RateLimited` | Per-gateway rate limit exceeded. |
 | 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded`, `Unsupported:feed` | Your feed's view is not available or the run has ended. |
