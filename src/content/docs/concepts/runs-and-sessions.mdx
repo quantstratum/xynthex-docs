@@ -126,6 +126,7 @@ Order entry happens inside an **order session**. Market data and the account vie
 |---|---|---|---|
 | `id` | integer (u32) | yes | Client chosen id, echoed on an error |
 | `cod` | string | yes | Cancel on disconnect: `accountDefault`, `on` or `off` |
+| `takeover` | boolean | no | Default `false`. When `true` and the account is at its interactive session limit, closes the oldest open interactive session of the same account as a logout (applying its cancel-on-disconnect rule) and opens this session once closed; never closes a REST session. |
 
 Answer:
 
@@ -150,6 +151,7 @@ or `{"type":"error","id":3,"reason":"<reason>"}` with `SessionLimit`, `UnknownAc
 | `heartbeatTimeout` | The client stopped answering heartbeats |
 | `slowConsumer` | The client did not read fast enough and its outbound queue filled |
 | `operator` | Closed by the venue operator |
+| `takenOver` | Taken over by another connection of the same account (`openSession` with `takeover: true`; stored reports and replays record `logout`) |
 
 `cancelled` counts the orders canceled by cancel on disconnect.
 

@@ -7,6 +7,14 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.20 (2026-12-19)
+
+- **Order session takeover**: WebSocket `openSession` accepts an optional `"takeover": true` flag (default `false`). When the account is at its interactive session limit, the gateway closes the oldest open interactive session of the same account as a `logout` (applying its cancel-on-disconnect rule; never closing a REST session) and opens the new session once the close completes. The displaced connection receives `sessionClosed` with `closeReason: "takenOver"` (stored reports record `logout`). In the web app, `SessionLimit` now offers **Take over session** in the order ticket, and a displaced tab stays closed until manually reopened ([WebSocket order entry](/websocket/order-entry/#opensession), [Runs and sessions](/concepts/runs-and-sessions/#opening-a-websocket-session)).
+
+## 1.2.19 (2026-12-19)
+
+- **Web deploy update notice and chart bar fitting**: open web tabs check every 5 minutes (and on focus) for a newer deployed build and show a non-intrusive **A new version is available** banner with Reload/Dismiss; switching to timeframes with few bars (such as `1d`) now fits bars cleanly across the chart width (up to 48 px per bar) while preserving manual zoom.
+
 ## 1.2.18 (2026-12-19)
 
 - **API key scope help text**: clarified in the web API keys panel that a `trade` key reads its own account (balances, positions, fills) on `/api/v1`, while `account` is for managing the account (keys, deposits, profile, cancel on disconnect) ([Accounts and API keys](/concepts/accounts-and-keys/#create-a-key)). No API schema changes.

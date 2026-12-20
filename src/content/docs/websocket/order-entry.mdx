@@ -52,6 +52,7 @@ Client to server. Opens the connection's order session.
 | `type` | string | yes | `"openSession"` |
 | `id` | `u32` | yes | Request id, echoed in an `error`. |
 | `cod` | string | yes | Cancel on disconnect: `on` cancels the session's resting orders when it closes for any reason; `off` leaves them; `accountDefault` uses the account's setting. |
+| `takeover` | bool | no | Default `false`. When `true` and the account is at its interactive session limit, the gateway closes the oldest open interactive session of the same account as a `logout` (applying its cancel-on-disconnect rule; that connection receives `sessionClosed` with `closeReason: "takenOver"`) and opens this session once the close completes. Never closes a REST session or another account's session. |
 
 ```json
 {"type":"openSession","id":10,"cod":"on"}
@@ -372,7 +373,7 @@ The session ended. Adds:
 
 | Field | Type | Description |
 |---|---|---|
-| `closeReason` | string | `logout`, `disconnect`, `heartbeatTimeout`, `slowConsumer`, `operator`. |
+| `closeReason` | string | `logout`, `disconnect`, `heartbeatTimeout`, `slowConsumer`, `operator`, `takenOver` (live frame when another connection of the same account opened with `takeover: true`; stored reports and replays record `logout`). |
 | `cancelled` | `u32` | Orders cancelled by cancel on disconnect. |
 
 Sent to the connection when its session closes while the connection is still usable (`closeSession`, an operator close). A session lost with its connection (dropped socket, heartbeat timeout, slow consumer) is closed by the venue all the same; its `sessionClosed` appears in a later replay.
