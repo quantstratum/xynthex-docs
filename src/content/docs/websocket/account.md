@@ -1,7 +1,8 @@
 ---
-title: Account view
+title: "WebSocket account view"
 description: Subscribe to the account view and maintain open orders, triggers, positions, settlements, collateral and equity from a snapshot and updates.
 sidebar:
+  label: "Account view"
   order: 5
 ---
 

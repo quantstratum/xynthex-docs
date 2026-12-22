@@ -29,6 +29,7 @@ export default defineConfig({
         { tag: 'meta', attrs: { property: 'og:image', content: 'https://xynthex-docs.quantstratum.com/og.png' } },
         { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } },
       ],
+      routeMiddleware: './src/routeData.ts',
       components: {
         Footer: './src/components/Footer.astro',
         Header: './src/components/Header.astro',

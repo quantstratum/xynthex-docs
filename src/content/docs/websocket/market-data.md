@@ -1,7 +1,8 @@
 ---
-title: Market data
+title: "WebSocket market data"
 description: Every WebSocket market data message, with releases, feedSeq, instSeq, defSeq and refSeq sequencing, snapshots and gap handling.
 sidebar:
+  label: "Market data"
   order: 3
 ---
 

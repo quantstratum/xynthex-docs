@@ -1,7 +1,8 @@
 ---
-title: "Overview"
+title: "What is Xynthex"
 description: "What Xynthex is: one underlying settled in USDC, spot, dated futures, a perpetual and option chains on a deterministic, replayable venue."
 sidebar:
+  label: "Overview"
   order: 1
 ---
 

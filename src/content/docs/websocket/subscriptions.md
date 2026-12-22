@@ -1,7 +1,8 @@
 ---
-title: Subscriptions
+title: "WebSocket subscriptions"
 description: subscribe and unsubscribe, the instruments, all, definitions and reference scopes, acknowledgements, snapshots and errors.
 sidebar:
+  label: "Subscriptions"
   order: 2
 ---
 
