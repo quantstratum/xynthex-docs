@@ -1,7 +1,8 @@
 ---
-title: Message reference
+title: "WebSocket message reference"
 description: Index of every WebSocket client and server message, and the reason codes shared by the WebSocket, REST, FIX and SBE APIs.
 sidebar:
+  label: "Message reference"
   order: 6
 ---
 

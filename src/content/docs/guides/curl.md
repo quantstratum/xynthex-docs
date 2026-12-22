@@ -1,7 +1,8 @@
 ---
-title: "curl"
+title: "Use the REST API with curl"
 description: "Use the REST API from the command line with curl and jq: run status, instruments, books, trades, candles, marks, funding, account data and order entry."
 sidebar:
+  label: "curl"
   order: 7
 ---
 
