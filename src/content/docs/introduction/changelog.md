@@ -7,6 +7,11 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.27 (2026-12-23)
+
+- **Web order ticket accuracy (price band, Max and Reduce only)**: the order ticket now previews exact venue price-band behavior (reject for GTC, edge clipping for IOC/FOK/market), aligns the **Max** button and 25/50/75% shortcuts with the margin-computed Max size (including market order collar reserves), and caps **Max** to the open reducible position when **Reduce only** is checked.
+- **Run-change notice and mobile layout**: the run-change notice and Account events now explicitly count cancelled stops and take-profits and warn when a carried position continues without its stop; fixed mobile stacking for preferences and chart pane separators, 320 px instrument picker fit, and narrow-screen options chain initial scroll (centering on Bid, Mark, Ask and strike). No API schema changes.
+
 ## 1.2.26 (2026-12-23)
 
 - **Closing at a loss (`xynthex-m2/4`) and option price band**: default margin rule updated to `xynthex-m2/4` (`MarginRule::M2V4`): risk-reducing orders priced through the mark must fit their loss plus fee (with resting orders' losses) inside collateral (or equity when selling a held option), else `422 InsufficientCollateral` for GTC/replace or clipped for market/IOC/FOK. Price band (ADR 0027) now also applies to options (larger of 5% of the index or 10% of the option mark) ([Orders](/concepts/orders/#price-band)).
