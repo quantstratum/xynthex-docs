@@ -41,7 +41,7 @@ A **run** is one recorded stretch of the market:
 1. The run starts (phase `starting`, then `live`) and takes inputs from the gateways in real time. The simulated clock runs at speed `k` relative to wall time (`k = 1` on the public venue).
 2. At its planned end the run stops taking inputs. It is **closed** (phase `sealing`): its input tape and the hash of its outputs are written, and every connection is ended with `runEnded`.
 3. In the background, a verifier replays the recorded inputs through a fresh venue and compares the output hash. The result is published as `previous.verification` (`verifying`, `verified`, `mismatch` or `unverifiable`) in `GET /api/v1/status` and in the WebSocket `runStatus`.
-4. The next run starts at once. It continues the simulated clock and the index from where the previous run ended, but its instruments, order books, orders, positions and balances start fresh.
+4. The next run starts at once. It continues the simulated clock and the index from where the previous run ended, and every account keeps its balances and its positions, matched by `symbol`. Open orders and triggers do not carry over: place them again in the new run. See [Runs and sessions](/concepts/runs-and-sessions/#what-carries-over-between-runs).
 
 On the public venue a run lasts 1,200 seconds of simulated time (20 minutes at `k = 1`). Read the current run's `startT`, `endT`, `startWall` and `endWall` from the public status endpoint; never assume a fixed schedule. See [Runs and sessions](/concepts/runs-and-sessions/).
 

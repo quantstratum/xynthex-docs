@@ -84,7 +84,7 @@ The first frame on `wss://xynthex.quantstratum.com/ws` must be `hello`, within 5
 The server answers `welcome`, then a `runStatus`:
 
 ~~~json
-{"type":"welcome","protocol":1,"feed":1,"heartbeatMs":1000,"account":100000,"runId":"5cbd807e-4399-5701-a74c-76a4774406dc","cashDecimals":6,"xyzQuantum":"0.001","startT":"1799056800000000000","endT":"1799058000000000000","economics":{"fees":{"linear":{"makerBps":"-1","takerBps":"5","basis":"notional"},"option":{"makerBps":"3","takerBps":"3","basis":"underlyingCapped","cap":"0.125"}},"margin":{"rule":"xynthex-m2/1","imRate":"0.10","mmRate":"0.05","optIm":"0.15","optFloor":"0.10"}}}
+{"type":"welcome","protocol":1,"feed":1,"heartbeatMs":1000,"account":100000,"runId":"5cbd807e-4399-5701-a74c-76a4774406dc","cashDecimals":6,"xyzQuantum":"0.001","startT":"1799056800000000000","endT":"1799058000000000000","economics":{"fees":{"linear":{"makerBps":"-1","takerBps":"5","basis":"notional"},"option":{"makerBps":"3","takerBps":"3","basis":"underlyingCapped","cap":"0.125"}},"margin":{"rule":"xynthex-m2/4","imRate":"0.10","mmRate":"0.05","optIm":"0.15","optFloor":"0.10"}}}
 ~~~
 
 | Failure | Server sends | Then |
