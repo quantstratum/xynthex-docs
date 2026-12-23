@@ -55,7 +55,7 @@ Generated reference: [`massCancel` in the OpenAPI document](/rest/openapi/operat
 | 403 | `MissingScope`, `NotExternal` | Token lacks the `trade` scope, or the account is not open in the run. |
 | 404 | `UnknownInstrument`, `UnknownOrder` | Unknown instrument id, or order id not found. |
 | 409 | `DuplicateClOrdId` | `clOrdId` reused with a different request body. |
-| 422 | `PostOnlyWouldCross`, `ReduceOnlyWouldIncrease`, `InsufficientCollateral`, `BookRefused`, `NotOwner` | Venue rejected the order or action; see `reports` for details. |
+| 422 | `UnknownInstrument`, `PostOnlyWouldCross`, `ReduceOnlyWouldIncrease`, `InsufficientCollateral`, `BookRefused`, `NotOwner` | Venue rejected the action (e.g. an unlisted `instrument` returns `422 UnknownInstrument` with `massCancelRejected` in `reports`); see `reports` for details. |
 | 429 | `RateLimited` | Per-gateway rate limit exceeded; retry after backoff. |
 | 503 | `IngressFull`, `RunEnded:sealing`, `RunEnded` | Venue queue full or run ended. |
 

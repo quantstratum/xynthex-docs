@@ -7,6 +7,31 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.26 (2026-12-23)
+
+- **Closing at a loss (`xynthex-m2/4`) and option price band**: default margin rule updated to `xynthex-m2/4` (`MarginRule::M2V4`): risk-reducing orders priced through the mark must fit their loss plus fee (with resting orders' losses) inside collateral (or equity when selling a held option), else `422 InsufficientCollateral` for GTC/replace or clipped for market/IOC/FOK. Price band (ADR 0027) now also applies to options (larger of 5% of the index or 10% of the option mark) ([Orders](/concepts/orders/#price-band)).
+- **Liquidation cushion, worthless options and live status**: live liquidation now targets `MaintenanceBuffer` (`1.1x` maintenance margin), closes worthless short options using an allowance of `max(5% mark, 0.1% index, 2 ticks)`, preserves closing orders when a pass can close nothing, and reports in-progress passes as `state: "started"` with `outcome` `open` or `planUnavailable` (transitioning to `ended` / `recovered` when healthy again) ([Account summary](/rest/account/get-account/)).
+- **Bounded live order-flow impact**: capped the decaying log impact level in live presets to `+/-0.03` (`+3.05%` / `-2.96%`) so chained large orders cannot push the index unboundedly.
+
+## 1.2.25 (2026-12-22)
+
+- **Live liquidation and transient order-flow impact**: enabled live liquidation (`1,000,000` USDC insurance fund, `largest-mm` order, `adl.max_shift` `0.10`) and transient linear order-flow impact on the live index (1-minute half-life) in the live `serve` presets, with a liquidation notice above the web Positions table.
+
+## 1.2.24 (2026-12-22)
+
+- **Crawlable web landing page and real 404s**: the web app prerenders its description, links, canonical URL and JSON-LD into `index.html`, serves `sitemap.xml`, `llms.txt` and the IndexNow key, clarifies that Xynthex is a simulated deterministic exchange settled in simulated USDC, and returns real `404` pages for unknown paths.
+
+## 1.2.23 (2026-12-21)
+
+- **Resting order margin (`xynthex-m2/3`)**: default margin rule switched to `xynthex-m2/3` (`MarginRule::M2V3`): resting orders on futures, perpetuals and options always reserve initial margin at the mark (a favorable limit never offsets IM), and non-risk-reducing resting orders on accounts below maintenance margin are automatically cancelled (`cancelReason: "reduceOnly"`) at the next mark ([Orders](/concepts/orders/#resting-order-margin-and-closing-at-a-loss-xynthex-m24)).
+- **Mass cancel unknown instrument**: [`DELETE /api/v1/orders`](/rest/orders/mass-cancel/) with an unlisted `instrument` now returns `422 UnknownInstrument` (`massCancelRejected` across REST, WebSocket, FIX and SBE) instead of `200` with `0` cancelled.
+- **Spot `reduceOnly` validation and PascalCase REST reasons**: `POST /api/v1/orders` with `reduceOnly: true` on the spot book returns `400 Unsupported` (`param: "reduceOnly"`), and all REST reject reasons are PascalCase in both top-level `reason` and nested `reports` (including `triggerRejected`).
+- **Web security and CORS**: removed `.js.map` source maps from production builds, announced `GET, POST, PUT, DELETE, OPTIONS` in `/api/v1` `Access-Control-Allow-Methods`, restricted `ws://` in web CSP to localhost only, and added real `/robots.txt` and `/favicon.ico`.
+
+## 1.2.22 (2026-12-20)
+
+- **Live arbitrageur packages**: updated the live taker population (`TakerProfile::arbitrage`, `ArbitrageSpec`) with a dedicated 1 bp arbitrage taker tier and multi-level sweep evaluation so live relation arbitrageurs actively execute calendar, perpetual basis and cash-and-carry packages.
+
 ## 1.2.21 (2026-12-20)
 
 - **Reject `tif` on REST market orders**: [`POST /api/v1/orders`](/rest/orders/place-order/) now refuses a `tif` field on a market order with `400 Unsupported` (`param: "tif"`) instead of ignoring it (WebSocket, SBE and FIX continue to ignore TIF on market orders).
@@ -60,7 +85,7 @@ Xynthex follows semantic versioning for its public protocols. Within a protocol 
 
 ## 1.2.10 (2026-12-17)
 
-- **5% linear price band** (ADR 0027): orders on spot, futures and perpetual books are banded within 5% of the last mark (`mark * 1.05` for buys, `mark * 0.95` for sells). Resting orders and replaces beyond the band reject with `PriceBand`; market, IOC and FOK orders clip to the band with remainder cancelled as `priceBand` (FIX `PriceBand`, SBE `cancelReason` `12`) or reject `PriceBand` if nothing can trade ([Orders](/concepts/orders/#price-band-linear-books)).
+- **5% linear price band** (ADR 0027): orders on spot, futures and perpetual books are banded within 5% of the last mark (`mark * 1.05` for buys, `mark * 0.95` for sells). Resting orders and replaces beyond the band reject with `PriceBand`; market, IOC and FOK orders clip to the band with remainder cancelled as `priceBand` (FIX `PriceBand`, SBE `cancelReason` `12`) or reject `PriceBand` if nothing can trade ([Orders](/concepts/orders/#price-band)).
 
 ## 1.2.9 (2026-12-17)
 

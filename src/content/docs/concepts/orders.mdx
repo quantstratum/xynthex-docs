@@ -34,13 +34,19 @@ Limit orders support `postOnly` (rejects with `PostOnlyWouldCross` instead of ta
 
 A market order ignores `tif`.
 
-## Price band (linear books)
+## Price band
 
-On spot, futures and perpetual books, every order is banded within **5%** of the instrument's last mark on the liquidity-taking side (ADR 0027): a buy may not be priced above `mark * 1.05`, and a sell may not be priced below `mark * 0.95` (on the tick grid). A buy far below the mark or a sell far above it can still rest.
+On spot, futures and perpetual books, every order is banded within **5%** of the instrument's last mark on the liquidity-taking side (ADR 0027): a buy may not be priced above `mark * 1.05`, and a sell may not be priced below `mark * 0.95` (on the tick grid). On options, the band distance on either side of the option's mark is the larger of **5% of the index** or **10% of the option's mark**. A buy far below the mark or a sell far above it can still rest.
 
 - **Resting limit orders and replaces** priced beyond the band are rejected with `PriceBand` (`422` on REST) and nothing trades.
 - **Market, IOC and FOK orders** are clipped to the band: they trade what is available inside the band, any remainder is cancelled with `cancelReason: "priceBand"` (WebSocket `priceBand`, FIX tag 58 `PriceBand`, SBE `cancelReason` `12`), and if nothing inside the band can trade they are rejected with `PriceBand`.
 - Bots, liquidations and trigger child orders go through the same check.
+
+## Resting order margin and closing at a loss (`xynthex-m2/4`)
+
+A resting order on a future, perpetual or option reserves the initial margin of the position as if filled, valued at the mark: a favorable limit (a buy below the mark or a sell above it) never reduces the margin requirement, and an unfavorable limit adds its loss against the mark. When an account falls below maintenance margin, non-risk-reducing resting orders are cancelled at the next mark (`orderDone` with `cancelReason: "reduceOnly"`).
+
+An order that reduces a position needs no initial margin and always passes at the mark or better. When priced through the mark, its loss against the mark plus its fee (together with the losses of resting orders) may not exceed your collateral (or your equity when selling an option you hold): a GTC order or replace that does not fit is rejected with `InsufficientCollateral` (`422` on REST), a market, IOC or FOK order is clipped to the worst price you can pay (`InsufficientCollateral` if nothing trades there), and a resting order whose loss no longer fits after a mark move is cancelled with `cancelReason: "reduceOnly"`.
 
 ## Order size
 

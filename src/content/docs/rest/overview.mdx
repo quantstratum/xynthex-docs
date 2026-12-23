@@ -153,7 +153,7 @@ On `GET /api/v1/positions`, `/positions/{positionId}`, `/fills`, `/orders/{order
 {"reason":"Unsupported","param":"limit","detail":"1 to 1000"}
 ```
 
-On order and trigger write routes (`POST /orders`, `DELETE /orders`, `PUT`/`DELETE` `/orders/{orderId}` and `/client-orders/{clOrdId}`, `POST /triggers`, `DELETE /triggers/{clOrdId}`), every `400` uses the order answer shape (`outcome: "rejected"`, `reason`, optional `param` and `detail`, and `reports`: `[edgeReject]` when refused by the edge, or `[]` for invalid JSON, missing/unknown fields, wrong types, or non-`u64` path ids; `param` is `"body"` when the body is not a JSON object). Enum values (`side`, `ordType`, `tif`, `source`, `op`) are accepted in any case, while prices and levels must be integer tick digit strings (never decimals).
+On order and trigger write routes (`POST /orders`, `DELETE /orders`, `PUT`/`DELETE` `/orders/{orderId}` and `/client-orders/{clOrdId}`, `POST /triggers`, `DELETE /triggers/{clOrdId}`), every `400` uses the order answer shape (`outcome: "rejected"`, `reason`, optional `param` and `detail`, and `reports`: `[edgeReject]` when refused by the edge, or `[]` for invalid JSON, missing/unknown fields, wrong types, or non-`u64` path ids; `param` is `"body"` when the body is not a JSON object). Enum values (`side`, `ordType`, `tif`, `source`, `op`) are accepted in any case, while prices and levels must be integer tick digit strings (never decimals). Reject reasons are PascalCase everywhere in REST answers (both top-level `reason` and nested `reports`, including `triggerRejected`), while cancel reasons (`orderDone.cancelReason`, `triggerCancelled.reason`) use lower camelCase.
 
 | HTTP | `reason` | Meaning | Retry |
 |---|---|---|---|
