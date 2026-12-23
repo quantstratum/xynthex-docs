@@ -7,6 +7,19 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.26 (2026-12-23)
+
+- **Margin rule `xynthex-m2/4`**: like `xynthex-m2/3`, and a risk reducing order priced through the mark must be able to pay its loss against the mark ([Margin and liquidation](/concepts/margin-and-liquidation/#pre-trade-checks)).
+- **Liquidation status**: `liquidationStatus` keeps `state: "started"` with `outcome` `open` or `planUnavailable` while the venue is still working on the account (it said `ended`), and an account that is healthy again gets `ended`, `recovered`. The same holds for SBE `state` (0) and FIX `LiquidationStatus (20008)` (`0`, now with `LiquidationOutcome (20009)`).
+- **Liquidation**: a pass restores collateral to 1.1 times maintenance margin, closes options whose mark is zero, and leaves risk reducing orders in place when it can close nothing.
+- **Options price band**: an order on an option is banded around its mark by 5% of the index, or 10% of the mark if that is more, with the same `PriceBand` rejection and clipping as the other books ([Orders](/concepts/orders/)).
+- **Bounded price impact**: the effect of the order flow on the index stays within about 3%, however many orders follow each other.
+
+## 1.2.25 (2026-12-22)
+
+- **Liquidation is active on the public venue**: an account below maintenance margin is liquidated at the market, with an insurance fund of 1,000,000 USDC per run and auto-deleveraging behind it ([Margin and liquidation](/concepts/margin-and-liquidation/#liquidation)).
+- **Order flow moves the index**: a 1,000 lot perpetual market order moves the index by about 30 bp, and the move fades with a half life of one minute.
+
 ## 1.2.21 (2026-12-20)
 
 - **Reject `tif` on REST market orders**: [`POST /api/v1/orders`](/rest/orders/place-order/) now refuses a `tif` field on a market order with `400 Unsupported` (`param: "tif"`) instead of ignoring it (WebSocket, SBE and FIX continue to ignore TIF on market orders).
@@ -60,7 +73,7 @@ Xynthex follows semantic versioning for its public protocols. Within a protocol 
 
 ## 1.2.10 (2026-12-17)
 
-- **5% linear price band** (ADR 0027): orders on spot, futures and perpetual books are banded within 5% of the last mark (`mark * 1.05` for buys, `mark * 0.95` for sells). Resting orders and replaces beyond the band reject with `PriceBand`; market, IOC and FOK orders clip to the band with remainder cancelled as `priceBand` (FIX `PriceBand`, SBE `cancelReason` `12`) or reject `PriceBand` if nothing can trade ([Orders](/concepts/orders/#price-band-linear-books)).
+- **5% linear price band** (ADR 0027): orders on spot, futures and perpetual books are banded within 5% of the last mark (`mark * 1.05` for buys, `mark * 0.95` for sells). Resting orders and replaces beyond the band reject with `PriceBand`; market, IOC and FOK orders clip to the band with remainder cancelled as `priceBand` (FIX `PriceBand`, SBE `cancelReason` `12`) or reject `PriceBand` if nothing can trade ([Orders](/concepts/orders/#price-band)).
 
 ## 1.2.9 (2026-12-17)
 

@@ -107,7 +107,7 @@ Example: `0.001` is `lo=1`, `hi=0`, `scale=3`.
 | `cancelReason` | 0 Requested, 1 IocRemainder, 2 EngineAbort, 3 ResidualRefused, 4 SelfTradePrevention, 5 MassCancel, 6 Liquidation, 7 AutoDeleverage, 8 ReplaceRejected, 9 SessionClose |
 | `liquidity` | 0 Maker, 1 Taker |
 | `closeReason` | 0 Logout, 1 Disconnect, 2 HeartbeatTimeout, 3 SlowConsumer, 4 Operator |
-| `state` (LiquidationStatus) | 0 Started, 1 Ended |
+| `state` (LiquidationStatus) | 0 Started (in progress, also with `outcome` 2 or 4), 1 Ended |
 | `outcome` (LiquidationStatus) | 0 none (on start), 1 Recovered, 2 Open, 3 Uncovered, 4 PlanUnavailable, 5 ClosedCovered, 6 ClosedByAdl |
 | `source` (triggers) | 0 Last, 1 Mark, 2 Index |
 | `op` (triggers) | 0 AtOrAbove, 1 AtOrBelow |

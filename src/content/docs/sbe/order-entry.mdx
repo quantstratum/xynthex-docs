@@ -501,8 +501,8 @@ Template id `123`, block length 35.
 | 20 | `t` | uint64 | 8 | Simulated time of the event, ns since the Unix epoch. |
 | 28 | `session` | uint32 | 4 | Owner session of the order or event (0 for a venue order). |
 | 32 | `replayed` | uint8 | 1 | 1 when sent by a replay, else 0. |
-| 33 | `state` | uint8 | 1 | 0 Started, 1 Ended. |
-| 34 | `outcome` | uint8 | 1 | On end: 1 Recovered, 2 Open, 3 Uncovered, 4 PlanUnavailable, 5 ClosedCovered, 6 ClosedByAdl; 0 on start. |
+| 33 | `state` | uint8 | 1 | 0 Started (the venue is working on the account), 1 Ended. |
+| 34 | `outcome` | uint8 | 1 | With `state` 1: 1 Recovered, 3 Uncovered, 5 ClosedCovered, 6 ClosedByAdl. With `state` 0: 0 on start, 2 Open or 4 PlanUnavailable after a pass that left work. |
 
 ### OrderRunEnded (124)
 

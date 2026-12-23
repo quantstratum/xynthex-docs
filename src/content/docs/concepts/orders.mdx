@@ -34,13 +34,14 @@ Limit orders support `postOnly` (rejects with `PostOnlyWouldCross` instead of ta
 
 A market order ignores `tif`.
 
-## Price band (linear books)
+## Price band
 
 On spot, futures and perpetual books, every order is banded within **5%** of the instrument's last mark on the liquidity-taking side (ADR 0027): a buy may not be priced above `mark * 1.05`, and a sell may not be priced below `mark * 0.95` (on the tick grid). A buy far below the mark or a sell far above it can still rest.
 
 - **Resting limit orders and replaces** priced beyond the band are rejected with `PriceBand` (`422` on REST) and nothing trades.
 - **Market, IOC and FOK orders** are clipped to the band: they trade what is available inside the band, any remainder is cancelled with `cancelReason: "priceBand"` (WebSocket `priceBand`, FIX tag 58 `PriceBand`, SBE `cancelReason` `12`), and if nothing inside the band can trade they are rejected with `PriceBand`.
-- Bots, liquidations and trigger child orders go through the same check.
+- **Options** are banded around their mark by 5% of the index, or by 10% of the mark if that is more, on the same side and with the same rejection and clipping. A mark of zero still has a band.
+- Bots, liquidations and trigger child orders go through the same check, except liquidation orders on options, which have their own price limit ([Margin and liquidation](/concepts/margin-and-liquidation/#liquidation)).
 
 ## Order size
 

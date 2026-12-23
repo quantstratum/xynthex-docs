@@ -14,12 +14,12 @@ Xynthex is a single collateral pool per account in USDC. Every figure on this pa
 The rule and its parameters are run constants, published in `economics.margin` of the WebSocket `welcome` and of `GET /api/v1/run`:
 
 ~~~json
-{"rule":"xynthex-m2/1","imRate":"0.10","mmRate":"0.05","optIm":"0.15","optFloor":"0.10"}
+{"rule":"xynthex-m2/4","imRate":"0.10","mmRate":"0.05","optIm":"0.15","optFloor":"0.10"}
 ~~~
 
 | Field | Meaning | Default |
 |---|---|---|
-| `rule` | Rule id: `xynthex-m2/1`, `xynthex-m2/2` or `xynthex-scenario-pm/1` | |
+| `rule` | Rule id: `xynthex-m2/4` on the public venue; also `xynthex-m2/1` to `xynthex-m2/3` and `xynthex-scenario-pm/1` in other or earlier runs | |
 | `imRate` | Futures and perpetual initial margin rate | 0.10 |
 | `mmRate` | Futures and perpetual maintenance margin rate | 0.05 |
 | `optIm` | Short option rate on the index | 0.15 |
@@ -59,20 +59,22 @@ The option mark itself is already deducted from collateral. Each position's requ
 | Spot sell | XYZ available ≥ quantity (no borrowing, no short spot) | `InsufficientCollateral` |
 | Long option purchase | USDC available ≥ premium + fee | `InsufficientCollateral` |
 | Futures, perpetual, short option (risk increasing) | `collateral − maximum fee ≥ im` after the order, with the account's other resting risk increasing orders assumed filled at their limits | `InsufficientCollateral` |
-| Risk reducing order | None (accepted in every account state) | |
+| Risk reducing order | None at the mark or better, in every account state; through the mark, its loss must be payable (`xynthex-m2/4`, below) | `InsufficientCollateral` |
 
 "Available" subtracts what the account's resting orders on the same side have reserved.
 
 An order is **risk reducing** when its side is opposite to the position, its size is at most the position minus the account's other resting reducing orders on that instrument (so no combination of fills can flip or extend the position), and it is not a spot buy or a long option purchase.
 
-The two `xynthex-m2` versions differ only in how resting orders are projected:
+The public venue runs `xynthex-m2/4`. The versions differ in how resting orders are projected and in what a stressed account keeps:
 
 | Rule | Projection of resting orders |
 |---|---|
 | `xynthex-m2/1` | Buys and sells on one instrument net into one projected position `q + buys − sells` and one net cash change |
 | `xynthex-m2/2` | Worst case per instrument: `im_line = max(im(q), im(q + buys), im(q − sells))`, and the loss of each order against the mark (`max(0, d_o)` for each order) is summed without offsetting gains on the other side |
+| `xynthex-m2/3` | As `xynthex-m2/2`, and an account that is not Healthy loses its resting orders that do not reduce risk at the next mark (`cancelReason: "reduceOnly"`) |
+| `xynthex-m2/4` | As `xynthex-m2/3`, and a risk reducing order priced through the mark must be able to pay its loss: the loss against the mark plus the maximum fee, with the losses of the account's resting orders, must fit in `collateral` (in `equity` for the sale of an option it holds). A resting order that does not fit is rejected with `InsufficientCollateral`; a market, IOC or FOK order is clipped to the worst price the account can pay. A resting order whose loss no longer fits is cancelled at the next mark (`reduceOnly`) |
 
-Under `xynthex-m2/2` quoting both sides of a book costs the margin of the larger side, not the net. `xynthex-scenario-pm/1` revalues the whole portfolio over a grid of price and volatility moves and nets positions and orders.
+From `xynthex-m2/2` on, quoting both sides of a book costs the margin of the larger side, not the net. `xynthex-scenario-pm/1` revalues the whole portfolio over a grid of price and volatility moves and nets positions and orders.
 
 ## Account states
 
@@ -86,26 +88,28 @@ Mandatory debits (fees, funding, settlement, option exercise, realized losses) a
 
 ## Liquidation
 
-When liquidation is enabled for a run, an account whose view is not Healthy at a mark update, and that has positions, XYZ, resting orders or debt, is **due**. The venue then, in the same input:
+The public venue liquidates. An account whose view is not Healthy at a mark update, and that has positions, XYZ, resting orders or debt, is **due**. The venue then, in the same input:
 
 1. cancels the account's resting orders (`cancelReason: "liquidation"`) and open triggers (`reason: "liquidation"`);
 2. sells the account's XYZ in the spot book with one IOC order, limited to `I × (1 − 0.05)`, sized to cover the shortfall;
-3. sends reduce only IOC orders from a liquidation plan that aims to restore `cash ≥ 0` and `collateral ≥ mm`, never trading more than 5% from the mark, with the insurance fund balance as its loss budget;
+3. sends reduce only IOC orders from a liquidation plan that aims to restore `cash ≥ 0` and `collateral ≥ 1.1 × mm`, never trading more than 5% from the mark (on an option, the largest of 5% of its mark, 0.1% of the index and two ticks), with the insurance fund balance as its loss budget;
 4. computes the remaining shortfall `X` (negative equity, with XYZ valued at `I × 0.95`);
 5. if the account is flat and `X > 0`, draws the insurance fund for `min(X, fund)`;
 6. if the shortfall exceeds the fund (`Y = X − fund > 0`), runs **auto-deleveraging**.
 
-The account receives `liquidationStatus` reports: `state` `started` or `ended`, and `outcome`:
+When the books offer nothing to close against, the pass closes nothing and the account keeps its risk reducing orders and reduce only triggers; the venue tries again at the next mark update.
+
+The account receives `liquidationStatus` reports: `state` is `started` while the venue is working on the account and `ended` once it is done, and `outcome` is:
 
 | `outcome` | Meaning |
 |---|---|
 | `none` | No outcome yet |
-| `recovered` | The account is Healthy again |
-| `open` | Still being worked; the plan continues at later mark updates |
+| `recovered` | The account is Healthy again, closed out by the venue or by itself |
+| `open` | With `started`: a pass could not close enough; the venue continues at later mark updates |
 | `closedCovered` | Closed; the shortfall was fully covered by the insurance fund |
 | `closedByAdl` | Closed by auto-deleveraging |
 | `uncovered` | Closed; a shortfall remains as debt |
-| `planUnavailable` | No liquidation plan could be computed |
+| `planUnavailable` | With `started`: no liquidation plan could be computed this time; the venue tries again |
 
 ### Auto-deleveraging
 
@@ -117,8 +121,8 @@ ADL closes all futures, perpetual and option positions of the bankrupt account a
 
 Each counterparty in turn closes up to its whole position. Its resting orders on that instrument are canceled first (`cancelReason: "autoDeleverage"`). The close is at the mark, shifted against the counterparty by its share of the uncovered amount, at most 10% of the closed notional. Each counterparty receives an `adlClose` report (`instrument`, `side`, `lots`, resulting `position`, `cash`, `atMark`).
 
-<Aside type="note" title="Public venue, 1.0.0">
-In the 1.0.0 public run configuration, liquidation, the insurance fund and auto-deleveraging are not enabled. An account below maintenance is restricted to risk reducing orders (`ReduceOnly`) but is not liquidated. The `economics.margin.rule` published by the run is authoritative for the margin rule.
+<Aside type="note" title="Public venue">
+Liquidation, an insurance fund of 1,000,000 USDC per run and auto-deleveraging are active since 1.2.25, and the margin rule is `xynthex-m2/4` since 1.2.26. The index also moves with the order flow: a 1,000 lot perpetual market order moves it by about 30 bp and the move fades with a half life of one minute; however many orders follow each other, the impact stays within about 3%. The `economics.margin.rule` published by the run is authoritative for the margin rule.
 </Aside>
 
 ## Settlement

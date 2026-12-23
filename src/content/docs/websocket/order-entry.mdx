@@ -431,12 +431,12 @@ Part of a position was closed by auto deleveraging. `session` is `0`.
 
 ### liquidationStatus
 
-The account entered or left liquidation.
+The account entered liquidation, a pass left work, or the liquidation ended.
 
 | Field | Type | Description |
 |---|---|---|
-| `state` | string | `started` or `ended`. |
-| `outcome` | string | `none` on `started`; on `ended`: `recovered`, `open`, `uncovered`, `planUnavailable`, `closedCovered`, `closedByAdl`. |
+| `state` | string | `started` while the venue is working on the account, or `ended`. |
+| `outcome` | string | On `started`: `none`, or `open` or `planUnavailable` after a pass that left work. On `ended`: `recovered`, `uncovered`, `closedCovered`, `closedByAdl`. |
 
 ## Book reject codes
 
