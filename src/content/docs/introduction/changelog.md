@@ -7,6 +7,11 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.28 (2026-12-23)
+
+- **Reliable web order session reopen across runs**: the web app now preserves its reopen intent across sealing reconnects and socket drops, retries busy/`SessionLimit` refusals with backoff (never auto-taking over), triggers reopen from the orders stream's own `runStatus` in every view, and displays **No order session: you cannot trade** with the reopen/takeover button on Portfolio and Chain when no ticket is visible.
+- **1% margin cushion on Max and narrow mobile tabs**: the web ticket's **Max** button now keeps 1% of available margin free (`1% kept`) when margin moves with the mark or book (no cushion for reduce-only, spot, or capped-fee limit buys), and bottom-panel tabs wrap cleanly under 420 px. No API schema changes.
+
 ## 1.2.27 (2026-12-23)
 
 - **Web order ticket accuracy (price band, Max and Reduce only)**: the order ticket now previews exact venue price-band behavior (reject for GTC, edge clipping for IOC/FOK/market), aligns the **Max** button and 25/50/75% shortcuts with the margin-computed Max size (including market order collar reserves), and caps **Max** to the open reducible position when **Reduce only** is checked.
