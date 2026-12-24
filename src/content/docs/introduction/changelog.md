@@ -7,6 +7,12 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.29 (2026-12-23)
+
+- **Limit order missing/zero price validation**: [`POST /api/v1/orders`](/rest/orders/place-order/) with `ordType: "limit"` and missing or `"0"` `price` now returns `400 InvalidPrice` (`param: "price"`) at the REST edge instead of `422 ZeroPrice` from the venue.
+- **OpenAPI `PreviousRunStatus` schema fix**: separated `PreviousRunStatus` (`runId`, `verification`, `outputHash`, `reason`) on `GET /api/v1/status` and `GET /api/v1/run` from `PreviousRun` (`runId`, `realised`, `fees`, `funding`) on `GET /api/v1/account`, eliminating a schema name collision for strict OpenAPI clients.
+- **Web accessibility**: fixed `aria-controls` on collapsed Trade bottom-panel tabs and made Chain term-structure rows keyboard-focusable.
+
 ## 1.2.28 (2026-12-23)
 
 - **Reliable web order session reopen across runs**: the web app now preserves its reopen intent across sealing reconnects and socket drops, retries busy/`SessionLimit` refusals with backoff (never auto-taking over), triggers reopen from the orders stream's own `runStatus` in every view, and displays **No order session: you cannot trade** with the reopen/takeover button on Portfolio and Chain when no ticket is visible.
