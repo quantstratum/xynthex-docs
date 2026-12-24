@@ -35,7 +35,7 @@ A reason may carry a **detail** after a colon, for example `RunEnded:sealing` or
 | 10 | `CollarOverflow` | Market order | The collared limit does not fit a price | Use a limit order |
 | 11 | `OrderIdExhausted` | New order | The venue ran out of order ids | Retry in the next run |
 | 12 | `BookRefused` | New order, replace | The book refused the order; the detail names why (below) | See the detail |
-| 13 | `PriceBand` | New order (options) | The option book refused the price | Price within the option book's limits |
+| 13 | `PriceBand` | New order, replace | The price is beyond the instrument's price band, or the option book refused it | Price within the band ([Orders](/concepts/orders/#price-band)) |
 | 14 | `LeafRefused` | New order (options) | The option book refused the order for another reason | Retry; report it if it persists |
 | 15 | `UnknownOrder` | Cancel, replace | The order is finished or never existed | Refresh your open orders (account view) |
 | 16 | `NotOwner` | Cancel, replace, trigger cancel | The order or trigger belongs to another account or session | Cancel or replace only your own; replace only from the owning session |

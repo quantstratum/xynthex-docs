@@ -2,7 +2,7 @@
   "name": "xynthex-docs",
   "type": "module",
   "version": "1.2.29",
-  "docsVersion": "1.2.29.1",
+  "docsVersion": "1.2.29.2",
   "scripts": {
     "dev": "astro dev",
     "start": "astro dev",

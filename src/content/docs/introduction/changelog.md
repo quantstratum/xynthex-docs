@@ -25,13 +25,13 @@ Xynthex follows semantic versioning for its public protocols. Within a protocol 
 
 ## 1.2.26 (2026-12-23)
 
-- **Closing at a loss (`xynthex-m2/4`) and option price band**: default margin rule updated to `xynthex-m2/4` (`MarginRule::M2V4`): risk-reducing orders priced through the mark must fit their loss plus fee (with resting orders' losses) inside collateral (or equity when selling a held option), else `422 InsufficientCollateral` for GTC/replace or clipped for market/IOC/FOK. Price band (ADR 0027) now also applies to options (larger of 5% of the index or 10% of the option mark) ([Orders](/concepts/orders/#price-band)).
-- **Liquidation cushion, worthless options and live status**: live liquidation now targets `MaintenanceBuffer` (`1.1x` maintenance margin), closes worthless short options using an allowance of `max(5% mark, 0.1% index, 2 ticks)`, preserves closing orders when a pass can close nothing, and reports in-progress passes as `state: "started"` with `outcome` `open` or `planUnavailable` (transitioning to `ended` / `recovered` when healthy again) ([Account summary](/rest/account/get-account/)).
+- **Closing at a loss (`xynthex-m2/4`) and option price band**: default margin rule updated to `xynthex-m2/4` (`MarginRule::M2V4`): risk-reducing orders priced through the mark must fit their loss plus fee (with resting orders' losses) inside collateral (or equity when selling a held option), else `422 InsufficientCollateral` for GTC/replace or clipped for market/IOC/FOK. Price band (ADR 0027) now also applies to options (larger of 5% of the index or 10% of the option mark) ([Orders](/concepts/orders/#price-band), [Margin and liquidation](/concepts/margin-and-liquidation/#pre-trade-checks)).
+- **Liquidation cushion, worthless options and live status**: live liquidation now targets `MaintenanceBuffer` (`1.1x` maintenance margin), closes worthless short options using an allowance of `max(5% mark, 0.1% index, 2 ticks)`, preserves closing orders when a pass can close nothing, and reports in-progress passes as `state: "started"` with `outcome` `open` or `planUnavailable` (reporting `state: "ended"` with `outcome: "recovered"` when healthy again). The same liquidation state change applies to SBE (`state` `0`) and FIX (`20008=0`, now with `20009`) ([Account summary](/rest/account/get-account/)).
 - **Bounded live order-flow impact**: capped the decaying log impact level in live presets to `+/-0.03` (`+3.05%` / `-2.96%`) so chained large orders cannot push the index unboundedly.
 
 ## 1.2.25 (2026-12-22)
 
-- **Live liquidation and transient order-flow impact**: enabled live liquidation (`1,000,000` USDC insurance fund, `largest-mm` order, `adl.max_shift` `0.10`) and transient linear order-flow impact on the live index (1-minute half-life) in the live `serve` presets, with a liquidation notice above the web Positions table.
+- **Live liquidation and transient order-flow impact**: enabled live liquidation (`1,000,000` USDC insurance fund, `largest-mm` order, `adl.max_shift` `0.10`, [Margin and liquidation](/concepts/margin-and-liquidation/#liquidation)) and transient linear order-flow impact on the live index (1-minute half-life) in the live `serve` presets, with a liquidation notice above the web Positions table.
 
 ## 1.2.24 (2026-12-22)
 

@@ -236,8 +236,8 @@ Sent when a liquidation pass of the account starts or ends. Kept for replay.
 | Tag | Name | Type | Req | Description |
 |---|---|---|---|---|
 | 1 | Account | String | Y | Account id |
-| 20008 | LiquidationStatus | int | Y | `0` started, `1` ended |
-| 20009 | LiquidationOutcome | String | N | On end: `Recovered`, `Open`, `Uncovered`, `PlanUnavailable`, `ClosedCovered`, `ClosedByAdl` |
+| 20008 | LiquidationStatus | int | Y | `0` in progress, `1` ended |
+| 20009 | LiquidationOutcome | String | N | With `1`: `Recovered`, `Uncovered`, `ClosedCovered`, `ClosedByAdl`. With `0`, after a pass that left work: `Open`, `PlanUnavailable` |
 | 20002 | AccountSeq | SeqNum | Y | Account report sequence |
 | 20006 | OwnerSession | int | Y | Owning session |
 | 60 | TransactTime | UTCTimestamp | Y | Simulated time |

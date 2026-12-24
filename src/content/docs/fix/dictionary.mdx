@@ -31,8 +31,8 @@ The gateway validates inbound messages against the Xynthex FIX 4.4 data dictiona
 | 20005 | AccountReportStatusType | INT | `U2` | `0` gap marker, `1` end marker |
 | 20006 | OwnerSession | INT | `8`, `9`, `U3` | Session that owns the order or event; `0` for a venue order |
 | 20007 | LatestAccountSeq | SEQNUM | `U2` | Latest `AccountSeq` of the account |
-| 20008 | LiquidationStatus | INT | `U3` | `0` liquidation started, `1` ended |
-| 20009 | LiquidationOutcome | STRING | `U3` | Outcome name on end |
+| 20008 | LiquidationStatus | INT | `U3` | `0` liquidation in progress, `1` ended |
+| 20009 | LiquidationOutcome | STRING | `U3` | Outcome name at the end of a pass |
 | 20010 | AdlLots | QTY | `8` | Lots closed by auto deleveraging |
 | 20011 | AdlPosition | INT | `8` | Position after the ADL close, signed lots |
 | 20012 | AdlCash | STRING | `8` | Gross cash of the ADL close, signed quanta |
