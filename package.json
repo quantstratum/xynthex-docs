@@ -1,8 +1,8 @@
 {
   "name": "xynthex-docs",
   "type": "module",
-  "version": "1.2.31",
-  "docsVersion": "1.2.31.1",
+  "version": "1.2.37",
+  "docsVersion": "1.2.37.1",
   "scripts": {
     "dev": "astro dev",
     "start": "astro dev",

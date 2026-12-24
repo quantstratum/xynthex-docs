@@ -7,6 +7,33 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.37 (2026-12-24)
+
+- **Web missed-report notices and cancelled triggers**: notices for fills and orders that did not reach the page no longer attribute a cause (so orders cancelled when the page's own session closed are not blamed on REST or another tab); Account events lists every cancelled trigger with its reason, and Order history no longer prompts to load orders when only a trigger is missing.
+
+## 1.2.36 (2026-12-24)
+
+- **Web Realized card count and non-filling REST orders**: Portfolio's Realized card now counts all fills of the run rather than capping at the 50 kept in a list; with an open order session, an order or trigger placed over REST or from another tab that ends without filling now catches up into Order history and Account events without waiting for the next fill (and with the session closed, both note that some reports did not reach the page).
+
+## 1.2.35 (2026-12-24)
+
+- **Web REST order catch-up beside an open session**: when an order is sent over REST or from another tab while the web order session is open, Fills, Order history, Account events and the tape now fetch the missed fills about a second later instead of asking to open a session that is already open.
+
+## 1.2.34 (2026-12-24)
+
+- **Closed-position totals on `GET /api/v1/account`**: [`GET /api/v1/account`](/rest/account/get-account/) now includes `collateral.closed` (`{ realised, fees, funding }` in cash quanta), matching the WebSocket account view; combined with the rows of [`GET /api/v1/positions`](/rest/account/list-positions/) at the same `seq`, it gives the account's totals for the run.
+- **Web notices for unseen REST orders**: when orders are placed over REST while the web app has no open order session, Fills, Order history, Account events and the tape now indicate that some records did not reach the page and how to load them.
+
+## 1.2.33 (2026-12-24)
+
+- **Closed-position totals on WebSocket `collateral`**: the WebSocket account view's `collateral` payload ([Account view](/websocket/account/#collateral)) now carries optional `closed` (`{ realised, fees, funding }`), summing realised PnL, fees and funding over positions closed in the run (including carried positions counted from their carried basis).
+- **Web server-backed realized total and clock sync**: "Realized this run" now uses the server's own count (holding across reloads, expiries, carried closes and REST orders), and the web app re-reads the server clock every two minutes and when returning to the tab.
+
+## 1.2.32 (2026-12-24)
+
+- **Named `segment` errors and API key label validation**: [`GET /api/v1/candles/{key}`](/rest/market-data/get-candles/) and [`GET /api/v1/index`](/rest/market-data/get-index/) now include `param: "segment"` and `detail` on `400 Unsupported` for invalid `segment` values; `POST /auth/api-keys` now rejects labels containing control characters with `400` ([Accounts and API keys](/concepts/accounts-and-keys/#create-a-key)).
+- **Web multi-fill realized total, server clock and 320 px chart**: fixed "Realized this run" after multi-fill orders, synced run countdowns, sealing times and API key relative times to the server clock, and fixed the `1d` chart timeframe button at 320 px width.
+
 ## 1.2.31 (2026-12-24)
 
 - **Web uPnL sync, run-join banner and Stop validation**: Portfolio's Unrealized PnL card, the collapsed Trade summary line and the margin panel now update with each position's mark alongside the table rows; joining an active run shows **Connecting to the run** instead of "Next run is starting"; and the Stop tab uses the same quantity validation messages as the order ticket. No API schema changes.

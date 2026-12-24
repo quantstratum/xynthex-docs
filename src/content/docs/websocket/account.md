@@ -158,6 +158,7 @@ A new collateral view. Amounts are cash quanta (10^-`cashDecimals` USDC) unless 
 | `mm` | `i128` | Maintenance margin required. |
 | `margins` | array | Per position `{instrument, im, mm}`. Omitted when no position has a margin, and always under the portfolio (scenario) margin rule. Under the standard rule the entries sum to `im` and `mm`. |
 | `positions` | array | Per-position economics rows (`instrument`, `lots`, `basis`, `entryPrice`, `mark`, `upnl`, `realised`, `fees`, `funding`), without `im` and `mm` (those are in `margins`). Omitted when the account holds no open positions. See [Positions and Greeks](/concepts/positions-and-greeks/) for field definitions. |
+| `closed` | object | Counters summed over positions closed in this run (by a fill, an auto-deleveraging close, or an expiry), in cash quanta: `{ realised, fees, funding }`. A position carried from the previous run counts from its carried basis. Together with the rows of `positions`, these give the account's totals for the run. Optional on the wire. |
 
 ```json
 {"type":"collateral","seq":"122","t":"1806048001000000000","cash":"1000000000","xyz":"0","equity":"999000000","collateral":"990000000","im":"100000000","mm":"50000000","margins":[{"instrument":43,"im":"100000000","mm":"50000000"}],"positions":[{"instrument":43,"lots":"-7","basis":"-350000000","entryPrice":"1000.000000","mark":"1001.000000","upnl":"-350000","realised":"0","fees":"100000","funding":"0"}]}

@@ -50,7 +50,7 @@ Generated reference: [`getCandles` in the OpenAPI document](/rest/openapi/operat
 
 | HTTP | Reason | When |
 |---|---|---|
-| 400 | `Unsupported` | Unknown `tf`, `limit` out of `1..=2000`, `from >= to`, or invalid `segment`. For `tf`, `from`, `to` and `limit`, the response includes `param` and `detail` (for `tf`: `1s, 5s, 15s, 1m, 5m, 15m, 1h, 4h or 1d`). |
+| 400 | `Unsupported` | Unknown `tf`, `limit` out of `1..=2000`, `from >= to`, or invalid `segment`. The response includes `param` and `detail` (for `tf`: `1s, 5s, 15s, 1m, 5m, 15m, 1h, 4h or 1d`). |
 | 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
 | 404 | `UnknownInstrument` | Unknown id or symbol. |
 | 429 | `RateLimited` | Per-gateway rate limit exceeded. |

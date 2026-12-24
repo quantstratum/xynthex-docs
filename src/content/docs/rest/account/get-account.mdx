@@ -44,6 +44,7 @@ Requires an API key with the `trade` scope (`401 NotAuthorized` without a valid 
 | `collateral` | `i128` | yes | Equity less haircuts, cash quanta. |
 | `im` | `i128` | yes | Initial margin requirement, cash quanta. |
 | `mm` | `i128` | yes | Maintenance margin requirement, cash quanta; below it the account is liquidated. |
+| `closed` | object | no | Counters summed over positions closed in this run (by a fill, an auto-deleveraging close, or an expiry), in cash quanta: `{ realised, fees, funding }` (`realised` PnL before fees and funding; `fees`, negative for net rebates; `funding`, negative if paid). A position carried from the previous run counts from its carried basis. Together with the `realised`, `fees` and `funding` of every row of [`GET /api/v1/positions`](/rest/account/list-positions/) at the same `seq`, these give the account's totals for the run. |
 
 **Two `seq` clocks:** compare `collateral.seq` to follow equity, margin and mark changes; compare top-level `seq` to follow orders, fills and account records.
 

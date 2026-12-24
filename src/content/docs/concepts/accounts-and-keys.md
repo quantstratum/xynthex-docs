@@ -82,7 +82,7 @@ See [Authentication](/concepts/authentication/) for the details of each.
 
 1. Sign in to the web application.
 2. Open the account menu and choose **Manage account & API keys**, then **API Keys**.
-3. Enter a **label** (1 to 64 characters) and choose a profile for the key.
+3. Enter a **label** (1 to 64 characters after trimming, no control characters) and choose a profile for the key.
 4. Choose **Create API Key**. The token is displayed **once**, together with the FIX `SenderCompID` and the gateway endpoints. Store it in a secret manager; Xynthex keeps only its id, its first 12 characters (the **prefix**) and its last 4 characters (the **suffix**) for display.
 
 | Property | Value |
