@@ -7,6 +7,14 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.31 (2026-12-24)
+
+- **Web uPnL sync, run-join banner and Stop validation**: Portfolio's Unrealized PnL card, the collapsed Trade summary line and the margin panel now update with each position's mark alongside the table rows; joining an active run shows **Connecting to the run** instead of "Next run is starting"; and the Stop tab uses the same quantity validation messages as the order ticket. No API schema changes.
+
+## 1.2.30 (2026-12-24)
+
+- **Web focus rings and large quantity validation**: focus rings inside scrollable panels (Chain term structure, collateral rows, tape and Portfolio side column) now render inset without clipping, and oversized quantities report instrument size limits consistently across the ticket, Stop tab, Modify and TP/SL. No API schema changes.
+
 ## 1.2.29 (2026-12-23)
 
 - **Limit order missing/zero price validation**: [`POST /api/v1/orders`](/rest/orders/place-order/) with `ordType: "limit"` and missing or `"0"` `price` now returns `400 InvalidPrice` (`param: "price"`) at the REST edge instead of `422 ZeroPrice` from the venue.
