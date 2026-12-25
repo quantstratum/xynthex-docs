@@ -7,6 +7,14 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.55 (2026-12-25)
+
+- **Web TP/SL editing, Triggers tab and chart styling**: open TP/SL levels can now be edited (or a missing side added) from the TP/SL dialog by placing the replacement triggers first and cancelling the old ones only after the venue accepts them; added a dedicated **Triggers** tab with live counts in Trade and Portfolio; moved position TP/SL into its own column (`1,010.00 / 990.00` or **Add**); and styled chart trigger lines solid (buy color for take profit, sell color for stop loss, neutral for standalone stops) with dashed lines for resting orders. No API schema changes.
+
+## 1.2.54 (2026-12-25)
+
+- **Web TP/SL and stop trigger visibility**: newly placed stops and TP/SL brackets now appear immediately on the chart with level tags and cancel buttons, show on the position row, increment the open triggers count, and list open triggers with individual Cancel buttons inside the TP/SL dialog. No API schema changes.
+
 ## 1.2.53 (2026-12-25)
 
 - **Web starting dialog keyboard scroll and margins**: the run-starting dialog keeps its progress bar visible on short screens, supports keyboard scrolling of its steps, and preserves 16 px side margins at every width on both start and end dialogs. No API schema changes.
