@@ -58,7 +58,7 @@ A new account is opened in the live run with:
 
 **Add Funds** in **Profile & Funds** deposits more USDC (in whole USDC) and XYZ (in spot lots) into the live run. A deposit must be positive, and each amount is limited to `1000000000000000` base units (1,000,000,000 USDC or 1,000,000,000,000 XYZ, i.e. 1,000,000,000,000,000 spot lots) per request.
 
-Balances live in the run. Positions, open orders and realised PnL do not carry over to the next run. The account itself does: the venue declares it again at the start of each run with its opening balances plus the deposits accepted since (see [Runs and sessions](/concepts/runs-and-sessions/#accounts-in-a-new-run)).
+Balances (cash floored at `0`, and XYZ) and open positions carry over to the next run by `symbol` (ADR 0026). Open orders and triggers are cancelled at the end of the run, and realised PnL counters start afresh for the new run (the previous run's totals appear in `previousRun` on `GET /api/v1/account`). On a fresh venue restart that does not continue the previous run, accounts start from their opening balances plus accepted deposits (see [Runs and sessions](/concepts/runs-and-sessions/#accounts-in-a-new-run)).
 
 ## Cancel on disconnect
 
@@ -82,7 +82,7 @@ See [Authentication](/concepts/authentication/) for the details of each.
 
 1. Sign in to the web application.
 2. Open the account menu and choose **Manage account & API keys**, then **API Keys**.
-3. Enter a **label** (1 to 64 characters after trimming, no control characters) and choose a profile for the key.
+3. Enter a **label** (1 to 64 characters after trimming, no control or text direction characters) and choose a profile for the key.
 4. Choose **Create API Key**. The token is displayed **once**, together with the FIX `SenderCompID` and the gateway endpoints. Store it in a secret manager; Xynthex keeps only its id, its first 12 characters (the **prefix**) and its last 4 characters (the **suffix**) for display.
 
 | Property | Value |
@@ -97,13 +97,22 @@ The profile stored with a key is informational: the session limit is always the 
 
 ### Revoke a key
 
-Choose **Revoke** next to the key in **API Keys**. Revocation is immediate for new authentications on every gateway: REST requests, WebSocket `hello`, FIX Logon and SBE logon with that token are refused with `NotAuthorized`. Connections that were already authenticated with the key are not closed by the revocation; close them from your program, or let them end with the run.
+Choose **Revoke** next to the key in **API Keys**. Revocation is immediate across every gateway: new authentications and REST requests with that token are refused with `NotAuthorized`, and already open connections authenticated with that key are closed immediately:
 
-Keys also stop working when they expire, when the temporary account they belong to is deleted, and when an operator revokes the account.
+| Gateway | What the open connection receives |
+|---|---|
+| WebSocket | Close frame with code `4003` and reason `NotAuthorized:revoked` |
+| FIX 4.4 | `Logout (35=5)` with `Text (58)` `NotAuthorized:revoked` |
+| SBE order entry | FIXP `Terminate` with reason `NotAuthorized:revoked` |
+| SBE market data | `MdLogonReject` `NotAuthorized`, then the connection closes |
+
+Order sessions closed by revocation record `closeReason: "operator"`. Revoking one key closes only that key's connections; connections authenticated with another key of the same account stay open. Deleting a temporary account (or letting it expire) revokes the account itself and closes all of its open connections immediately.
+
+Token **expiry** (`exp`) behaves differently: expiry is checked at authentication time and on every REST request. An already authenticated WebSocket, FIX or SBE connection is not closed mid-connection when its API key's `exp` timestamp passes; it continues until it closes or the run ends, while any new authentication or REST request with that expired token is refused with `NotAuthorized`.
 
 ### Rotation
 
-Keys do not renew. To rotate, create the new key, deploy it, then revoke the old one. Because authentication happens once per connection, a connection opened with the old key keeps running until it closes; reconnect with the new key before revoking the old one if you need the old connections gone.
+Keys do not renew. To rotate without dropping active sessions, create the new key, deploy it and reconnect your programs with the new key first, then revoke the old key (revoking the old key immediately closes any connection still authenticated with it).
 
 ## Session tokens of the web application
 

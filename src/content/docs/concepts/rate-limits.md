@@ -1,21 +1,21 @@
 ---
 title: "Rate limits"
-description: "Request rate limiting on Xynthex (implemented, disabled in 1.0.0) and the hard connection, queue and session limits that always apply."
+description: "Request rate limiting on Xynthex (enabled by default) and the hard connection, queue and session limits that always apply."
 sidebar:
   order: 9
 ---
 
 ## Request rate limits
 
-Xynthex has a per account request rate limiter, but in 1.0.0 it is **disabled** on every gateway:
+Xynthex enforces GCRA token-bucket rate limits by default on the public venue (`XYNTHEX_RATE_LIMITS=1`, ADR 0020). One limiter instance is shared across every trading protocol of a run, so opening sessions on multiple protocols or connections does not multiply an account's allowance. Each request must pass both its per-account (`key`) bucket and its per-client-address (`IP`, `/64` for IPv6) bucket.
 
-| Area | State in 1.0.0 | When enabled, a request over the limit gets |
-|---|---|---|
-| Order entry (WebSocket, FIX, SBE) | Off | `RateLimited` (reject reason 6) |
-| REST | Off | |
-| Account service (gateway tokens, API key creation, deposits) | Off | HTTP 429 `{"error":"rate limited"}` |
+| Class | What counts | Per account | Per client IP | When exceeded |
+|---|---|---|---|---|
+| Order entry | Every WebSocket `newOrder`, `cancelOrder`, `replaceOrder`, `placeTrigger`, `cancelTrigger`; FIX `D`, `F`, `G`; SBE `NewOrder`, `CancelOrder`, `ReplaceOrder`, `PlaceTrigger`, `CancelTrigger`; and REST order writes (valid or not) | 50/s, burst 250 | 100/s, burst 500 | REST: HTTP 429 `{"reason":"RateLimited"}` with `Retry-After` (whole seconds, at least `1`); WebSocket: `edgeReject` `RateLimited` (S1 `6`); FIX: `8`/`9` with `Text (58)` `RateLimited`; SBE: `EdgeReject` reason `6` (`RateLimited`) |
+| REST | Every HTTP request to the edge, including WebSocket upgrades | 20/s, burst 100 | 50/s, burst 250 | HTTP 429 `{"reason":"RateLimited"}` with `Retry-After` (whole seconds, at least `1`) |
+| Account service | `/auth/*` routes (sign-in, API key management, deposits, profile changes) | Account service limiter | Account service limiter | HTTP 429 `{"error":"rate limited"}` |
 
-Clients should still handle `RateLimited` and HTTP 429 with exponential backoff, since limits can be enabled in a later release. Be considerate: the public venue is shared, and a run's inputs are recorded for replay.
+Market data subscriptions, session control messages and report replay requests (`ReportReplayRequest`, FIX `U1`) do not consume the order entry buckets. Rate-limited requests never reach the matching engine or the tape; back off according to `Retry-After` (or the wait given in `text`) and retry.
 
 ## Hard limits
 

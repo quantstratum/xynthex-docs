@@ -32,7 +32,7 @@ Limit orders support `postOnly` (rejects with `PostOnlyWouldCross` instead of ta
 | Immediate or cancel | `ioc` | `3` | Fills what it can now; the remainder is canceled with `iocRemainder`. With nothing to match it is rejected (`BookRefused:InsufficientLiquidity`) |
 | Fill or kill | `fok` | `4` | Fills completely now or is rejected |
 
-A market order ignores `tif`.
+On WebSocket, FIX and SBE, a market order ignores `tif`. On REST (`POST /api/v1/orders`), passing `tif` on a market order is refused with `400 Unsupported` (`param: "tif"`).
 
 ## Price band
 
@@ -69,6 +69,8 @@ Quantity is a whole number of lots in `[minQty, maxQty]` of the instrument (1 to
 | `ordType` | string | yes | `limit` or `market` |
 | `price` | integer string | yes | Limit in ticks; `"0"` for market |
 | `tif` | string | yes | `gtc`, `ioc` or `fok` |
+| `postOnly` | boolean | no | Default `false`. Limit orders only; rejects with `PostOnlyWouldCross` if the order would take liquidity |
+| `reduceOnly` | boolean | no | Default `false`. Rejects with `ReduceOnlyWouldIncrease` if the order would increase the account's position (not allowed on spot) |
 
 Unknown fields are refused. Field errors detected by the gateway are answered with `edgeReject` and never reach the venue:
 
@@ -116,7 +118,7 @@ Every order produces a sequence of reports. Each report carries:
 
 A normal flow for a crossing limit order: `orderAccepted`, then one `fill` per execution, then `orderDone` when nothing is left open.
 
-`cancelReason` values: `requested`, `iocRemainder`, `engineAbort`, `residualRefused`, `selfTradePrevention`, `massCancel`, `liquidation`, `autoDeleverage`, `replaceRejected`, `sessionClose`; `null` when `terminal` is `filled`.
+`cancelReason` values: `requested`, `iocRemainder`, `engineAbort`, `residualRefused`, `selfTradePrevention`, `massCancel`, `liquidation`, `autoDeleverage`, `replaceRejected`, `sessionClose`, `reduceOnly`, `expired`, `priceBand`; `null` when `terminal` is `filled`.
 
 `reqRef` is `"0"` on reports for requests sent over another gateway (FIX or SBE) or by the venue.
 
@@ -197,7 +199,7 @@ Pair a stop loss and a take profit with the same non zero `oco` to make a TP/SL 
 
 **Evaluation.** Triggers are evaluated after each venue input, against the values that input produced: `last` against the highest (for `atOrAbove`) or lowest (for `atOrBelow`) trade price of the input on the instrument, `mark` against each mark update, `index` against each index update. Nothing is evaluated on wall time. A trigger on an instrument that is not `Active` stays resting. One input fires at most 64 triggers; the rest are reported `triggerDeferred` and fire first at the next input. The fills of a child can fire further triggers.
 
-**Reduce only.** At fire time the child's quantity is clipped to the position it closes. With the position flat or on the child's side, no child is sent and the trigger is canceled with `reason: "reduceOnly"`. The clip ignores other resting orders. Plain orders have no reduce only flag.
+**Reduce only.** At fire time the child's quantity is clipped to the position it closes. With the position flat or on the child's side, no child is sent and the trigger is canceled with `reason: "reduceOnly"`. The clip ignores other resting orders. (Plain orders also support `reduceOnly`, rejecting with `ReduceOnlyWouldIncrease` instead of clipping.)
 
 **Margin.** No collateral is reserved for a resting trigger. The child is checked like any order when it fires; if it is refused, the trigger ends with `triggerFired` followed by `orderRejected`.
 

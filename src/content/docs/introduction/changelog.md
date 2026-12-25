@@ -7,6 +7,16 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.39 (2026-12-25)
+
+- **Web login, account window, mobile and chain polish**: the login page now highlights one primary action at a time with concise run duration and verification figures; on mobile, Trade keeps Buy/Sell action buttons at the bottom until the ticket is visible, Chain labels Calls and Puts, and controls are 44 px tall; the account menu states session and cancel-on-disconnect status in one line and names temporary logout **Log out and delete account**.
+- **Web new-account balance delivery and account view retries**: fixed a race where a newly created account could show missing balances until reload, added automatic backoff retries when the account view subscription is busy, ensured starting a temporary account after a failed logout retries logout first, and fixed screen-reader logout confirmation, quick deposit button labels, and Fills/Order history Instrument headers.
+
+## 1.2.38 (2026-12-25)
+
+- **`POST /auth/logout` error handling and API key label validation**: `POST /auth/logout` now returns `500` (`{"error":"logout failed"}`) and preserves the session cookie when the account store fails so logout can be retried; `POST /auth/api-keys` now also rejects labels containing Unicode text direction characters ([Accounts and API keys](/concepts/accounts-and-keys/#create-a-key), [Errors](/concepts/errors/#account-service-errors)).
+- **Web auth error messages and print layout**: failed logouts now warn on the login page with Retry/Resume actions; `/auth` network/timeout/rate-limit errors display plain messages (timing out after 15 s); and portrait printing of the Chain IV chart no longer overlaps figures or term structure.
+
 ## 1.2.37 (2026-12-24)
 
 - **Web missed-report notices and cancelled triggers**: notices for fills and orders that did not reach the page no longer attribute a cause (so orders cancelled when the page's own session closed are not blamed on REST or another tab); Account events lists every cancelled trigger with its reason, and Order history no longer prompts to load orders when only a trigger is missing.

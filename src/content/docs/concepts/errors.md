@@ -28,7 +28,7 @@ A reason may carry a **detail** after a colon, for example `RunEnded:sealing` or
 | 3 | `QuantityOutOfRange` | New order, replace, trigger | Quantity outside `[minQty, maxQty]` (and not a dust close) | Size within the instrument's limits |
 | 4 | `ZeroPrice` | New order, replace | A limit price of 0 | Send a positive price in ticks |
 | 5 | `ZeroQuantity` | Replace | A replace to quantity 0 | Cancel instead |
-| 6 | `RateLimited` | New order, replace | Over the request rate limit (disabled in 1.0.0) | Back off and retry |
+| 6 | `RateLimited` | Order entry, REST (HTTP 429) | Over the per-account or per-IP request rate limit (enabled by default; see [Rate limits](/concepts/rate-limits/)) | Wait for `Retry-After` (or back off) and retry |
 | 7 | `InsufficientCollateral` | New order, replace | The pre-trade check failed | Reduce size, cancel resting orders or deposit funds; see [Margin](/concepts/margin-and-liquidation/#pre-trade-checks) |
 | 8 | `AdmissionOther` | New order, replace | Another admission refusal; the detail names it | Read the detail |
 | 9 | `NoOppositePrice` | Market order | The opposite side of the book is empty | Use a limit order or wait for liquidity |
@@ -54,6 +54,9 @@ A reason may carry a **detail** after a colon, for example `RunEnded:sealing` or
 | 29 | `UnknownAccount` | Session open | The account is not open in the current run | Have the account admitted (sign in to the web application), then retry; see [Runs and sessions](/concepts/runs-and-sessions/#accounts-in-a-new-run) |
 | 30 | `NotExternal` | Session open, REST account endpoints | The account may not trade or has no account data in this run (venue accounts, or an account not admitted) | As for `UnknownAccount` |
 | 31 | `ReduceOnly` | New order, replace | The account is not Healthy and the order would increase risk | Reduce positions or deposit funds |
+| 32 | `PostOnlyWouldCross` | New order, replace | A `postOnly` limit order or replace would cross the book and take liquidity | Reprice passively or drop `postOnly` |
+| 33 | `ReduceOnlyWouldIncrease` | New order, replace | A `reduceOnly` order or replace would increase the account's position instead of reducing it | Size within the opposite open position or drop `reduceOnly` |
+| 34 | `UnknownPosition` | REST 404 | The requested `positionId` has no open position (unknown or flat) | Refresh open positions via `GET /api/v1/positions` |
 
 ## BookRefused details
 
@@ -65,7 +68,7 @@ The detail after `BookRefused:` (WebSocket `text`; the book's code is in `subCod
 | `SelfTradePrevention` | The order would have matched the account's own resting order before any fill |
 | `InvalidPrice`, `InvalidQuantity`, `InvalidPriceLevel`, `OrderSizeOutOfRange` | The book refused the price or size |
 | `RiskMaxOpenOrders`, `RiskMaxNotional`, `RiskPriceBand`, `KillSwitchActive` | A book risk control refused the order |
-| `PostOnlyWouldCross`, `ReserveResidualWouldBeDiscarded`, `StopOrdersUnsupported`, `StopWouldTrigger`, `InvalidStopTerms` | Book features Xynthex does not use; not expected |
+| `ReserveResidualWouldBeDiscarded`, `StopOrdersUnsupported`, `StopWouldTrigger`, `InvalidStopTerms` | Book features Xynthex does not use; not expected |
 | `MatchAborted`, `CapacityExceeded`, `CounterExhausted`, `FeeOverflow`, `NotionalOverflow`, `ModifyRolledBack`, `ModifyOrderLost`, `RiskRejectedAfterTrades`, `MissingUserId`, `DuplicateOrderId`, `Other` | Internal refusals; retry, and report them if they persist |
 
 ## Trigger rejects
@@ -89,8 +92,11 @@ The detail after `BookRefused:` (WebSocket `text`; the book's code is in `subCod
 |---|---|---|
 | 400 | `Unsupported` | A bad query parameter (`limit`, `tf`, `from`, `to`, `segment`) |
 | 401 | `NotAuthorized` | Missing or invalid token |
-| 403 | `NotExternal` | Account endpoint (`/triggers`, `/equity`) for an account that has no data in this run |
+| 403 | `MissingScope` | Token lacks the `trade` scope required for `/api/v1` (for example, an `account`-only API key) |
+| 403 | `NotExternal` | Account endpoint (`/account`, `/positions`, `/triggers`, `/equity`, `/orders`) for an account that has no data in this run |
 | 404 | `UnknownInstrument` | The instrument id or symbol is not known |
+| 404 | `UnknownPosition` | The `positionId` has no open position (unknown or flat) |
+| 429 | `RateLimited` | Per-account or per-IP rate limit exceeded; check `Retry-After` |
 | 503 | `IngressFull:hub` | The market view is not ready (for example at run start); retry |
 | 503 | `RunEnded`, `RunEnded:sealing` | The run has ended |
 | 503 | `Unsupported:history` | The history store is unavailable |
@@ -102,11 +108,12 @@ The web account endpoints answer JSON `{"error":"<message>"}`:
 
 | Status | Message | Meaning |
 |---|---|---|
-| 400 | `label must be 1..=64 chars` | API key label empty or too long |
+| 400 | `label must be 1..=64 chars` | API key label empty, too long, or contains a control or text direction character |
 | 400 | `deposit must be positive` | Both amounts zero, or a negative amount |
 | 400 | `deposit exceeds limit` | An amount above `1000000000000000` base units |
 | 401 | `not signed in`, `session expired` | Sign in again |
 | 403 | `guest accounts disabled` | Temporary accounts are not available |
 | 404 | `api key not found` | Revoking a key that does not exist |
-| 429 | `rate limited` | Too many requests (disabled in 1.0.0) |
+| 429 | `rate limited` | Too many requests; back off and retry |
+| 500 | `logout failed` | `POST /auth/logout` when the account store fails: the session stands and the cookie is kept; retry |
 | 502 | | The venue could not be reached; retry |

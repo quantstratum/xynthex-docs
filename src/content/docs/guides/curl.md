@@ -128,6 +128,15 @@ curl -s -H "$AUTH" $API/funding/$PERP | jq .funding
 ## Account data
 
 ~~~bash
+# Account summary: balances, equity, collateral, margin totals, liquidation and position count
+curl -s -H "$AUTH" $API/account | jq '{seq, positionCount, collateral}'
+
+# Open positions (add ?includeGreeks=true for option Greeks and per-underlying totals)
+curl -s -H "$AUTH" "$API/positions?includeGreeks=true" | jq -c '.positions[]'
+
+# Open orders across all sessions of the account
+curl -s -H "$AUTH" $API/orders | jq -c '.orders[]'
+
 # Equity curve since the run started, one point per simulated second (quanta)
 curl -s -H "$AUTH" $API/equity | jq -c '.equity[-3:]'
 
@@ -135,7 +144,7 @@ curl -s -H "$AUTH" $API/equity | jq -c '.equity[-3:]'
 curl -s -H "$AUTH" $API/triggers | jq -c '.triggers[]'
 ~~~
 
-These answer 403 `NotExternal` while the account is not open in the current run; see [Runs and sessions](/concepts/runs-and-sessions/#accounts-in-a-new-run). Balances, positions and open orders are on the WebSocket account view.
+These answer 403 `NotExternal` while the account is not open in the current run; see [Runs and sessions](/concepts/runs-and-sessions/#accounts-in-a-new-run). Balances, positions and open orders are also streamed live on the [WebSocket account view](/websocket/account/).
 
 ## Orders
 

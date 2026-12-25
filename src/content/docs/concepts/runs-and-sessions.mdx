@@ -9,7 +9,9 @@ import { Aside } from '@astrojs/starlight/components';
 
 ## Runs
 
-A **run** is one recorded stretch of the market with its own instruments, books, accounts and orders. On the public venue a run lasts 1,200 seconds of simulated time at speed `k = 1`, so about 20 minutes of wall time, and the next run starts as soon as the previous one has been closed.
+A **run** is one recorded stretch of the market with its own instruments, books, accounts and orders. On the public venue a run lasts 1,200 seconds of simulated time at speed `k = 1` (20 minutes of wall time). The next run starts right away after the previous one closes, and the ended run is verified in the background, typically in under 30 minutes.
+
+Across runs, balances and open positions carry over to the next run while open orders and triggers end with each run. Futures and options that expire during a run settle at expiry: their positions close at the settlement price and their resting orders and triggers end.
 
 Every run has a `runId` (a UUID string). It is in the WebSocket `welcome`, in `GET /api/v1/run` and in `GET /api/v1/status`. A new `runId` means everything run scoped has been reset.
 
@@ -49,7 +51,7 @@ Instrument ids are assigned in listing order each run, so always match instrumen
 | `sealing` | The run reached its end and is being closed | Refused with `RunEnded:sealing` |
 | `ended` | The run is closed | Refused with `RunEnded` |
 
-After `ended`, the venue verifies the closed run in the background by replaying its recorded inputs. The outcome is reported for the **previous** run in `previous.verification`: `verifying`, `verified` (with `outputHash`), `mismatch` or `unverifiable` (with a `reason`). `verifyMismatch` and `verifyUnverifiable` count past runs in those states.
+After `ended`, the next run starts right away while the venue verifies the closed run in the background by replaying its recorded inputs (typically in under 30 minutes). The outcome is reported for the **previous** run in `previous.verification`: `verifying`, `verified` (with `outputHash`), `mismatch` or `unverifiable` (with a `reason`). `verifyMismatch` and `verifyUnverifiable` count past runs in those states.
 
 ### Run status
 
@@ -85,7 +87,7 @@ When a run reaches `endT`:
 
 1. The venue stops taking inputs. `runStatus` moves to `sealing`; WebSocket requests are refused with `RunEnded:sealing`, REST reads answer `503 RunEnded:sealing` (then `RunEnded`), and REST order writes answer `409 RunEnded`.
 2. Every WebSocket connection receives `{"type":"runEnded","feedSeq":"..."}` and is closed. FIX and SBE connections end with the run; SBE order entry sends `OrderRunEnded` (template 124), then Terminate.
-3. Open orders, triggers and positions end with the run. No cancel reports are sent for them.
+3. Open orders and triggers end with the run (no cancel reports are sent for them). Balances and open positions carry over to the next run (ADR 0026).
 
 What a client must do:
 

@@ -50,7 +50,10 @@ A gateway accepts a token when all of these hold:
 
 Otherwise the gateway refuses with `NotAuthorized`. The refusal does not say which check failed.
 
-A token is checked **once per connection**, when the client authenticates. A connection that authenticated before the token expired or was revoked keeps running; the next connection with that token is refused. REST checks the token on every request.
+REST checks the token on every request. On stateful gateways (WebSocket, FIX 4.4 and SBE), signature and expiry (`exp`) are checked when the client authenticates, while **revocation** is watched for the life of the connection:
+
+- **Revocation**: revoking a key (or deleting/expiring a temporary account, which revokes the account) immediately closes every open connection authenticated with it. WebSocket closes with code `4003` and reason `NotAuthorized:revoked`; FIX sends `Logout (35=5)` with `Text (58)` `NotAuthorized:revoked`; SBE order entry sends FIXP `Terminate` with reason `NotAuthorized:revoked`; SBE market data sends `MdLogonReject` `NotAuthorized` and closes.
+- **Expiry**: when an API key's `exp` timestamp passes, an already open WebSocket, FIX or SBE connection is not closed by expiry alone and keeps running until it closes or the run ends; any new authentication or REST request with the expired token is refused with `NotAuthorized`.
 
 ## REST
 
