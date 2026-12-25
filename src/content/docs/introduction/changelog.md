@@ -7,6 +7,34 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.46 (2026-12-25)
+
+- **Web sign-in during sealing and login accessibility**: signing in while a run is sealing now opens an order session automatically in the next run; the login connecting card distinguishes steps by mark and text rather than color alone and announces each retry once without reading every countdown tick; and the **Reload needed** card moves focus to its button with the reason attached. No API schema changes.
+
+## 1.2.45 (2026-12-25)
+
+- **Web reload card and retry wording**: titled the login version card **Reload needed** and updated the connecting card retry line to explain timing and cause in venue terms without reporting a normal run end as a fault. No API schema changes.
+
+## 1.2.44 (2026-12-25)
+
+- **Web venue-oriented login cards**: updated the connecting, rejected-token and version-mismatch login cards to use venue language instead of protocol terms, and ticked **Signed in** only once the venue accepts the token (rather than when sent). No API schema changes.
+
+## 1.2.43 (2026-12-25)
+
+- **Web run-start card wording and mobile margins**: renamed run-start steps in market terms (Connected, Signed in, Run found, Instruments, Order books, Account), stopped reporting run end as a fault on reconnect notices, and fixed margins and run-id clipping on mobile **Connecting to the run** cards. No API schema changes.
+
+## 1.2.42 (2026-12-25)
+
+- **Web version notice and Chain waiting text**: fixed Reload button text contrast on the new-version notice and stale-build screen, placed the new-version notice above the mobile Buy/Sell bar with 44 px buttons, and aligned the Chain's waiting message cleanly on narrow windows. No API schema changes.
+
+## 1.2.41 (2026-12-25)
+
+- **Web session auto-open, VWAP reset and sealing figures**: automatically opens a new account's order session if initially refused with `UnknownAccount` before admission; fixed a false VWAP spike and stale carry after run changes; preserved sealing-screen fills, realized PnL, equity and CSV when the orders socket enters the next run first; fixed Chain startup text, mobile API key revoke confirmation visibility, 44 px confirmation buttons and Buy/Sell landmark region. No API schema changes.
+
+## 1.2.40 (2026-12-25)
+
+- **Web Chain single OTM IV per strike**: the Options Chain now displays one implied volatility per strike derived from its out-of-the-money option mark (computing call and put Greeks, contract panel, ATM IV and position deltas from that IV; the Skew tab continues to compare each option from its own mark). No API schema changes.
+
 ## 1.2.39 (2026-12-25)
 
 - **Web login, account window, mobile and chain polish**: the login page now highlights one primary action at a time with concise run duration and verification figures; on mobile, Trade keeps Buy/Sell action buttons at the bottom until the ticket is visible, Chain labels Calls and Puts, and controls are 44 px tall; the account menu states session and cancel-on-disconnect status in one line and names temporary logout **Log out and delete account**.
