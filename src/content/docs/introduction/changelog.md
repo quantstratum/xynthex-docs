@@ -7,6 +7,34 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.53 (2026-12-25)
+
+- **Web starting dialog keyboard scroll and margins**: the run-starting dialog keeps its progress bar visible on short screens, supports keyboard scrolling of its steps, and preserves 16 px side margins at every width on both start and end dialogs. No API schema changes.
+
+## 1.2.52 (2026-12-25)
+
+- **Web run dialog sizing and skip link**: centered run start/end dialogs so their text scrolls while buttons remain visible on short screens, added margins to the unlisted-instrument card, and hid "Skip to order ticket" while those dialogs block the ticket. No API schema changes.
+
+## 1.2.51 (2026-12-25)
+
+- **Web mobile sealing dialog and Cancel all outline**: stacked dialog buttons vertically on phones with wrapping subtitles so **Notify me when live** stays inside the dialog, and outlined **Cancel all** in Trade's open orders with the error color to match Portfolio. No API schema changes.
+
+## 1.2.50 (2026-12-25)
+
+- **Web unanswered-order notice and tactile button styling**: displayed the full unanswered-order warning above Send with a Dismiss button, styled buttons as tactile raised keys with two-line wrapping for long labels, outlined Cancel in open triggers with the error color, switched Portfolio filters and price shortcuts to the interface font, and made Modify gray. No API schema changes.
+
+## 1.2.49 (2026-12-25)
+
+- **Web row button sizing and neutral Account events**: matched Modify button height to Cancel in open orders (26 px desktop, 44 px touch target on mobile with 32 px drawn height so adjacent rows do not touch), standardized buttons on the interface font, and restricted colored highlights in Account events to rejections, forced closes, liquidations and run changes. No API schema changes.
+
+## 1.2.48 (2026-12-25)
+
+- **Web sign-in during restart and neutral badges**: signing in while the venue restarts now waits, reports delays, and resumes an already created temporary account instead of creating a duplicate; refined button hover/active/focus states and made informational badges neutral. No API schema changes.
+
+## 1.2.47 (2026-12-25)
+
+- **Accounts created during run change preserved**: fixed a race where an account created while the venue transitioned between runs was missing from the next run until a new token was issued. No API schema changes.
+
 ## 1.2.46 (2026-12-25)
 
 - **Web sign-in during sealing and login accessibility**: signing in while a run is sealing now opens an order session automatically in the next run; the login connecting card distinguishes steps by mark and text rather than color alone and announces each retry once without reading every countdown tick; and the **Reload needed** card moves focus to its button with the reason attached. No API schema changes.
