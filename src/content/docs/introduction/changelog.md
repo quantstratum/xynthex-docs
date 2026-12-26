@@ -7,6 +7,11 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.61 (2026-12-26)
+
+- **FIX run-end Logout and unknown-instrument recovery**: an open FIX session now answers any undispatched commands with `RunEnded` and sends `Logout (35=5)` with `Text (58)` `RunEnded` before closing at the end of a run ([Runs and sessions](/concepts/runs-and-sessions/#the-end-of-a-run)); fixed a bug where a rejected order on an unknown instrument halted subsequent reports and prevented report recovery (`U1`) from completing with `U2`.
+- **Web Portfolio 320 px quantity fit**: Modify and Cancel no longer cover the end of a three-figure quantity beside a price of 1,000 or more at 320 px. No OpenAPI schema changes.
+
 ## 1.2.60 (2026-12-26)
 
 - **Web mobile Portfolio overlap and run-change focus**: prevented Modify and Cancel from covering order quantity and Close from covering refused TP/SL text at 320 px in Portfolio, and restored focus after a run change to the previously focused control instead of jumping to the top of the page. No API schema changes.

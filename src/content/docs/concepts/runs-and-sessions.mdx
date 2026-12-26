@@ -86,7 +86,7 @@ Values are illustrative. Time remaining in the run, in wall time, is `(endWall â
 When a run reaches `endT`:
 
 1. The venue stops taking inputs. `runStatus` moves to `sealing`; WebSocket requests are refused with `RunEnded:sealing`, REST reads answer `503 RunEnded:sealing` (then `RunEnded`), and REST order writes answer `409 RunEnded`.
-2. Every WebSocket connection receives `{"type":"runEnded","feedSeq":"..."}` and is closed. FIX and SBE connections end with the run; SBE order entry sends `OrderRunEnded` (template 124), then Terminate.
+2. Every WebSocket connection receives `{"type":"runEnded","feedSeq":"..."}` and is closed. Open FIX sessions answer any undispatched commands with `RunEnded` and send `Logout (35=5)` with `Text (58)` `RunEnded` before closing. SBE order entry sends `OrderRunEnded` (template 124), then Terminate.
 3. Open orders and triggers end with the run (no cancel reports are sent for them). Balances and open positions carry over to the next run (ADR 0026).
 
 What a client must do:
