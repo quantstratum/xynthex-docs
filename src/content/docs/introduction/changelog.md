@@ -7,6 +7,22 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.60 (2026-12-26)
+
+- **Web mobile Portfolio overlap and run-change focus**: prevented Modify and Cancel from covering order quantity and Close from covering refused TP/SL text at 320 px in Portfolio, and restored focus after a run change to the previously focused control instead of jumping to the top of the page. No API schema changes.
+
+## 1.2.59 (2026-12-26)
+
+- **Web chain header forward, compact account panel toggle and key focus**: placed the forward under **Strike** in the chain header (leaving the forward line clear of text), turned Expand/Collapse into an arrow under 1680 px so mobile tabs fit without clipping, kept stacked sign-in backdrop candles behind no text, moved focus to the new key or list after creating/revoking an API key, and kept TP/SL levels and order prices visible beside Close and Cancel at 320 px. No API schema changes.
+
+## 1.2.58 (2026-12-26)
+
+- **Web design and copy pass across Chain, Portfolio, Account and Login**: gave the options chain full width until a contract is selected, moved past-run verification notices into the run pill menu with a dot indicator, unified Expand/Collapse into one stationary button, standardized copy ("API key", "margin data", "speed", "Tap" on touch), improved phone/tablet layouts for endpoints, Portfolio and Login, fixed Close button overlap on liquidation price (1440 px) and refused TP/SL text on phones, preserved expiry focus when closing a contract, and enabled keyboard scrolling on the fills table in every browser. No API schema changes.
+
+## 1.2.57 (2026-12-26)
+
+- **Web Portfolio TP/SL, Chain touch ticket bar and Stop prompts**: enabled placing and editing TP/SL directly from Portfolio, added a touch bar on phones/tablets when tapping any chain price cell to jump straight to its ticket, improved Stop tab missing/invalid field prompts, hid inactive book controls on the Trades tab, dropped milliseconds on narrowest phone trade times instead of clipping the last digit, reported lone TP/SL refusals on the position row, and matched mobile TP/SL button naming and height to Close. No API schema changes.
+
 ## 1.2.56 (2026-12-25)
 
 - **Web TP/SL button, refusals, live firing and mobile layout**: restored button styling on the position TP/SL trigger (showing **TP/SL** when none is set), stacked TP over SL on phones with `+n` for extra triggers of the same kind, displayed full venue refusal reasons in plain words on the position row, announced fired levels inside an open TP/SL dialog while tracking position size until edited, returned focus to **Save changes** after dismissing **Save anyway**, aligned accessible button names with visible labels, and included position side, size, entry and mark in the dialog header even with no existing levels. No API schema changes.
