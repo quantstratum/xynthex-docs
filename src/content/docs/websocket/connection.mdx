@@ -127,10 +127,12 @@ After the welcome the server may still refuse the connection's feed. It then sen
 |---|---|---|---|
 | `type` | string | yes | `"error"` |
 | `reason` | string | yes | Reason name, optionally `name:detail` ([reason codes](/websocket/message-reference/#reason-codes)). |
-| `id` | `u32` | no | The request it answers. Absent for connection level errors. |
+| `id` | `u32` | no | The request it answers, or echoed from an unreadable frame when present. Absent for connection level errors. |
+| `reqId` | `u64` | no | Echoed from an unreadable order-entry frame when readable. |
+| `clOrdId` | `u64` | no | Echoed from an unreadable order-entry frame when readable. |
 | `instrument` | `u32` | no | The instrument a `subscribe` refused. |
 
-An `error` after the welcome without `id` and with reason `Unsupported` means the server could not parse a frame you sent (unknown `type`, unknown or missing field, wrong type). The connection stays open.
+An `error` after the welcome with reason `Unsupported` means the server could not parse a frame you sent (unknown `type`, unknown or missing field, wrong type); it echoes `id`, `reqId` and `clOrdId` from the rejected frame whenever they can be read. The connection stays open.
 
 ## Heartbeats and keepalive
 

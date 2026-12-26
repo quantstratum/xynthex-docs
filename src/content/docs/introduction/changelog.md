@@ -7,6 +7,14 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.62 (2026-12-26)
+
+- **REST JSON parameter errors**: non-numeric instrument `id` path parameters now return `400 Unsupported` as JSON with `param: "id"` and `detail` instead of plain text, and [`GET /api/v1/trades/{id}`](/rest/market-data/list-trades/) also returns `param` and `detail` for invalid `limit`.
+- **Positions `503` before the first view**: [`GET /api/v1/positions`](/rest/account/list-positions/) and [`GET /api/v1/positions/{positionId}`](/rest/account/get-position/) now return `503 IngressFull:hub` (retry with backoff) during the first seconds of a run or new account until the account's first collateral view is out, instead of returning an empty list or `404`.
+- **WebSocket unreadable frame ids**: an `error` frame for an unparseable client message now echoes `id`, `reqId` and `clOrdId` when they can be read from the frame ([WebSocket connection](/websocket/connection/#error)).
+- **API key label and `ttl_days` validation**: labels are counted in Unicode characters (up to 64, requiring at least one visible character) rather than bytes, and `ttl_days: 0` is now rejected with `400` instead of minting a 1-hour key ([Accounts and API keys](/concepts/accounts-and-keys/#create-a-key)).
+- **Web Chain and Trade**: 25D risk reversal and butterfly now include every strike of the expiry regardless of the strikes filter; the compare selector appears only on the IV smile chart; the IV smile axis fits strikes with a mark IV and reports omitted strikes; vertical swipes on mobile candles scroll the page; and order book side icons are distinguished by shape as well as color (with high-contrast support).
+
 ## 1.2.61 (2026-12-26)
 
 - **FIX run-end Logout and unknown-instrument recovery**: an open FIX session now answers any undispatched commands with `RunEnded` and sends `Logout (35=5)` with `Text (58)` `RunEnded` before closing at the end of a run ([Runs and sessions](/concepts/runs-and-sessions/#the-end-of-a-run)); fixed a bug where a rejected order on an unknown instrument halted subsequent reports and prevented report recovery (`U1`) from completing with `U2`.

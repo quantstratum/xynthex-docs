@@ -51,7 +51,7 @@ See [List positions](/rest/account/list-positions/) and [Positions and option Gr
 | 403 | `MissingScope`, `NotExternal` | Token has only the `account` scope (`trade` required), or the account is not open in the current run. |
 | 404 | `UnknownPosition` | Position id is unknown or the position is currently flat. |
 | 429 | `RateLimited` | Per-gateway rate limit exceeded. |
-| 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded` | Account view unavailable or run ended. |
+| 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded` | The account's first view of the run is not out yet (the first seconds of a run or of a new account; retry with backoff), the hub did not answer in time, or the run ended. |
 
 ## Example
 

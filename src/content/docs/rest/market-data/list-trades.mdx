@@ -43,7 +43,7 @@ Generated reference: [`listTrades` in the OpenAPI document](/rest/openapi/operat
 
 | HTTP | Reason | When |
 |---|---|---|
-| 400 | `Unsupported` | Invalid path or query parameter. |
+| 400 | `Unsupported` | Invalid `id` (not a `u32`) or `limit` outside `0..=1000`. The JSON response includes `param` (`id` or `limit`) and `detail`. |
 | 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
 | 404 | `UnknownInstrument` | Instrument id is not in your feed. |
 | 429 | `RateLimited` | Per-gateway rate limit exceeded. |

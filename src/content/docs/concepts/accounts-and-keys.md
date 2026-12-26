@@ -82,13 +82,13 @@ See [Authentication](/concepts/authentication/) for the details of each.
 
 1. Sign in to the web application.
 2. Open the account menu and choose **Manage account & API keys**, then **API Keys**.
-3. Enter a **label** (1 to 64 characters after trimming, no control or text direction characters) and choose a profile for the key.
+3. Enter a **label** (1 to 64 Unicode characters after trimming, at least one visible character, no control or text direction characters) and choose a profile for the key.
 4. Choose **Create API Key**. The token is displayed **once**, together with the FIX `SenderCompID` and the gateway endpoints. Store it in a secret manager; Xynthex keeps only its id, its first 12 characters (the **prefix**) and its last 4 characters (the **suffix**) for display.
 
 | Property | Value |
 |---|---|
 | Format | `<payload>.<signature>`, both base64url without padding; the signature is Ed25519 |
-| Lifetime | 90 days by default; at least 1 hour and at most 365 days. A temporary account's key expires no later than the account. |
+| Lifetime | 90 days by default; 1 to 365 days (`ttl_days: 0` is refused with `400`; values above 365 are capped). A temporary account's key expires no later than the account. |
 | Scope | One account; explicit scopes: `trade` covers trading gateways and `/api/v1` (including reading the account's own balances, positions and fills), while `account` covers `/auth` account management (API keys, deposits, profile and cancel-on-disconnect settings). Calling `/api/v1` with an `account`-only key returns `403 MissingScope`. |
 | Capped expiry | When a requested expiry exceeds the allowed maximum (such as a temporary account's lifetime), `POST /auth/api-keys` caps the expiry and flags `capped: true` in the response. |
 | Listed as | id, label, prefix, suffix, scopes, profile, expiry, creation time |
