@@ -26,7 +26,7 @@ Requires an API key with the `trade` scope (`401 NotAuthorized` without a valid 
 |---|---|---|---|
 | `seq` | `u64` | yes | Snapshot input sequence: the input of the account's last record in its report store (order or trigger report, fill, ADL close, liquidation record, settlement), matching WebSocket `accountSnapshot.seq` (`"0"` before any). Does not move when only marks move. |
 | `t` | `u64` | yes | Simulated timestamp of that input, ns. |
-| `positionCount` | integer | yes | Number of open positions at `seq`. |
+| `positionCount` | integer | yes | Number of open positions at `seq`. Not known, and may read `0` or less than the account holds, while `collateral` is `null` (the first seconds of a run): read it once `collateral` is present. |
 | `collateral` | object or null | yes | Last released collateral totals (`null` before the first view). |
 | `liquidation` | object or null | yes | Last liquidation record (`null` when none): `state` is `started` while liquidation is in progress (`outcome` `none`, `open` or `planUnavailable` after a pass that left work) and `ended` once finished (`recovered` when the account returned above maintenance). |
 | `settled` | array | yes | Account's last settlements at expiry, oldest first. A position carried from the previous run and settled at the run change carries `instrument: 0` and `atRunStart: "<symbol>"`. |

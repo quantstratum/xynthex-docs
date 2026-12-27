@@ -83,7 +83,7 @@ Repeating `POST /api/v1/orders` with the same `clOrdId` and the same body return
 | 403 | `MissingScope`, `NotExternal` | Token lacks the `trade` scope, or the account is not open in the run. |
 | 404 | `UnknownInstrument`, `UnknownOrder` | Unknown instrument id, or order id not found. |
 | 409 | `DuplicateClOrdId` | `clOrdId` reused with a different request body. |
-| 422 | `PriceBand`, `NotActive`, `PostOnlyWouldCross`, `ReduceOnlyWouldIncrease`, `InsufficientCollateral`, `BookRefused`, `NotOwner` | Venue rejected the order or action (e.g. resting order beyond the 5% linear price band, or expired instrument); see `reports` for details. |
+| 422 | `PriceBand`, `NotActive`, `PostOnlyWouldCross`, `ReduceOnlyWouldIncrease`, `InsufficientCollateral`, `BookRefused`, `NotOwner` | Venue rejected the order or action (e.g. resting order beyond the price band, expired instrument, `BookRefused` with `text: "InsufficientLiquidity"`, or `BookRefused` with `text: "SelfTradePrevention"` when an order would first trade with your own resting order, which keeps resting; if it trades with others first, the response is `200 accepted` with those fills followed by `orderDone` `cancelReason: "selfTradePrevention"`); see `reports` for details. |
 | 429 | `RateLimited` | Per-gateway rate limit exceeded; retry after backoff. |
 | 503 | `IngressFull`, `RunEnded:sealing`, `RunEnded` | Venue queue full or run ended. |
 

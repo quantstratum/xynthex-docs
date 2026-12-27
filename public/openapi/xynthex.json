@@ -7,7 +7,7 @@
       "name": "MIT",
       "identifier": "MIT"
     },
-    "version": "1.2.62"
+    "version": "1.2.72"
   },
   "servers": [
     {
@@ -2262,7 +2262,7 @@
             }
           },
           "422": {
-            "description": "Rejected by the venue: `orderRejected` with its reason (`InsufficientCollateral`, `UnknownInstrument`, `NoOppositePrice`, `PostOnlyWouldCross`, `ReduceOnlyWouldIncrease`, `PriceBand` for an order beyond the price band, `BookRefused` with `text` `InsufficientLiquidity` for an `ioc` or `fok` that trades nothing, ...).",
+            "description": "Rejected by the venue: `orderRejected` with its reason (`InsufficientCollateral`, `UnknownInstrument`, `NoOppositePrice`, `PostOnlyWouldCross`, `ReduceOnlyWouldIncrease`, `PriceBand` for an order beyond the price band, `BookRefused` with `text` `InsufficientLiquidity` for an `ioc` or `fok` that trades nothing, or with `text` `SelfTradePrevention` for an order that would first trade with a resting order of your own account, which keeps resting, ...).",
             "content": {
               "application/json": {
                 "schema": {
@@ -4148,7 +4148,7 @@
           "positionCount": {
             "type": "integer",
             "format": "int64",
-            "description": "The number of open positions at `seq`.",
+            "description": "The number of open positions at `seq`. Not known, and may read `0` or\nless than the account holds, while `collateral` is `null` (the first\nseconds of a run): read it once `collateral` is there.",
             "minimum": 0
           },
           "collateral": {

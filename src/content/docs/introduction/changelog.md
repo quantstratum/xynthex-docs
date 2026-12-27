@@ -7,6 +7,48 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.72 (2026-12-27)
+
+- **Core hedge mode foundation (ADR 0028, issue #35)**: added core, tape, checkpoint and run-carry support for holding both a long and a short leg in the same derivative with margin on the net. No protocol or UI exposes hedge mode yet, and one-way accounts are unchanged. No OpenAPI schema changes.
+
+## 1.2.71 (2026-12-27)
+
+- **Web header contract format and ticket refusal wrapping**: extended compact dated-contract headers up to 720 px so option prices do not run under the run pill at 640 to 655 px, kept three lines for ticket refusals up to 1360 px, and shortened the reduce-only refusal text so neither clips. No API schema changes.
+
+## 1.2.70 (2026-12-27)
+
+- **Web header strike visibility up to 640 px**: extended compact dated-contract headers up to 640 px so options no longer lose their strike between 540 and 595 px. No API schema changes.
+
+## 1.2.69 (2026-12-27)
+
+- **Web full ticket refusal text**: ticket rejections now wrap across two lines (three on narrow screens) with the reason and action first and `ClOrdId` last instead of truncating into a hover-only tooltip. No API schema changes.
+
+## 1.2.68 (2026-12-27)
+
+- **Web mobile option send button, dated headers and run pill popover**: option send buttons now include the expiry (`BUY 1 · 22 Jan 1300-C @ 20.00`), mobile headers format dated contracts by day (`XYZ 25 Jun`, `22 Jan 1300-C`), and the run pill opens its time-remaining popover even when all past runs are verified. No API schema changes.
+
+## 1.2.67 (2026-12-27)
+
+- **Self-trade prevention visibility on REST and web**: updated [`POST /api/v1/orders`](/rest/orders/place-order/) and OpenAPI `422` documentation for `BookRefused` (`SelfTradePrevention`) when an order meets your own resting order (or partial fills followed by `cancelReason: "selfTradePrevention"`), and displayed the book's reason beside `BookRefused` in the web ticket and Order history.
+
+## 1.2.66 (2026-12-27)
+
+- **Web large-phone header, account panel tabs and folded Chain charts**: kept instrument names readable on 420 to 480 px phones by moving run countdown into the run pill popover (except in the final minute), moved account panel actions to a second row up to 540 px so selected tabs are never clipped, and fixed ARIA references on folded Chain chart tabs. No API schema changes.
+
+## 1.2.65 (2026-12-26)
+
+- **Order latency optimization (self-trade check and ledger zero-sum)**: scoped self-trade prevention checks to the account's own side of the book and simplified the ledger zero-sum check to plain integer arithmetic, cutting per-order latency with no output changes. No API schema changes.
+
+## 1.2.64 (2026-12-26)
+
+- **Expired API keys close open sessions**: an API key whose `exp` passes now closes its open WebSocket, FIX and SBE sessions within about a second with `NotAuthorized:expired`, matching revocation ([Accounts and API keys](/concepts/accounts-and-keys/#revoke-a-key), [Authentication](/concepts/authentication/#verification)).
+- **Account `positionCount` and new-account startup endpoints**: clarified on [`GET /api/v1/account`](/rest/account/get-account/) that `positionCount` is not known while `collateral` is `null` during the first seconds of a run; [`GET /api/v1/positions`](/rest/account/list-positions/) returns `503 IngressFull:hub` (instead of `403 NotExternal`) during a new account's first tenths of a second until its first view, and [`GET /api/v1/equity`](/rest/account/get-equity/) returns an empty curve; `POST /auth/deposit` and guest sign-up no longer leak internal venue addresses when unreachable.
+- **Web Portfolio, Chain, Order book and Account events**: neutral Portfolio equity curve line, aligned tablet/phone order book grouping, second-row account panel actions on 760 to 900 px tablets, fixed `SESSION` timestamp ordering in Account events, and fixed 280 px Chain chart height with scrollable strikes centered on ATM.
+
+## 1.2.63 (2026-12-26)
+
+- **Order latency optimization (option marks and parity arbitrageurs)**: option marks now compute effective time to expiry once per expiry instead of once per option (eliminating up to 0.3 s per-second queuing behind mark updates), and parity arbitrageurs skip exact evaluation of strikes with no pre-fee edge. No output or API schema changes.
+
 ## 1.2.62 (2026-12-26)
 
 - **REST JSON parameter errors**: non-numeric instrument `id` path parameters now return `400 Unsupported` as JSON with `param: "id"` and `detail` instead of plain text, and [`GET /api/v1/trades/{id}`](/rest/market-data/list-trades/) also returns `param` and `detail` for invalid `limit`.

@@ -108,7 +108,7 @@ Choose **Revoke** next to the key in **API Keys**. Revocation is immediate acros
 
 Order sessions closed by revocation record `closeReason: "operator"`. Revoking one key closes only that key's connections; connections authenticated with another key of the same account stay open. Deleting a temporary account (or letting it expire) revokes the account itself and closes all of its open connections immediately.
 
-Token **expiry** (`exp`) behaves differently: expiry is checked at authentication time and on every REST request. An already authenticated WebSocket, FIX or SBE connection is not closed mid-connection when its API key's `exp` timestamp passes; it continues until it closes or the run ends, while any new authentication or REST request with that expired token is refused with `NotAuthorized`.
+Token **expiry** (`exp`) closes open API key sessions as well: the verifier checks watched API keys every second and closes any open WebSocket, FIX or SBE connection within about a second using the same mechanisms above, with `NotAuthorized:expired` in place of `NotAuthorized:revoked`, and any new authentication or REST request with the expired key is refused with `NotAuthorized`. The web application's short-lived session token (15 minutes) is not an API key: it only opens the connection.
 
 ### Rotation
 
