@@ -56,7 +56,7 @@ A new account is opened in the live run with:
 | USDC (cash) | 10,000,000 USDC | `10000000000000` cash quanta (1 quantum = 0.000001 USDC) |
 | XYZ | 100 XYZ | `100000` spot lots (1 lot = 0.001 XYZ) |
 
-**Add Funds** in **Profile & Funds** deposits more USDC (in whole USDC) and XYZ (in spot lots) into the live run. A deposit must be positive, and each amount is limited to `1000000000000000` base units (1,000,000,000 USDC or 1,000,000,000,000 XYZ, i.e. 1,000,000,000,000,000 spot lots) per request.
+**Add Funds** in **Profile & Funds** deposits more USDC (in whole USDC) and XYZ (in spot lots) into the live run. A deposit must be positive, each amount is limited to `1000000000000000` (`10^15`) base units per request, and a deposit that would push a balance above `10^15` quanta is refused with `400`.
 
 Balances (cash floored at `0`, and XYZ) and open positions carry over to the next run by `symbol` (ADR 0026). Open orders and triggers are cancelled at the end of the run, and realised PnL counters start afresh for the new run (the previous run's totals appear in `previousRun` on `GET /api/v1/account`). On a fresh venue restart that does not continue the previous run, accounts start from their opening balances plus accepted deposits (see [Runs and sessions](/concepts/runs-and-sessions/#accounts-in-a-new-run)).
 

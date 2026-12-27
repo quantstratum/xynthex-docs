@@ -35,6 +35,7 @@ Generated reference: [`placeTrigger` in the OpenAPI document](/rest/openapi/oper
 | `tif` | string | no | Child time in force for `limit` (`gtc`, `ioc`, `fok`). |
 | `reduceOnly` | bool | no | Clip child order to reduce position only. Default `false`. Once a trade closes the position or flips it to the trigger's own side, the venue cancels the armed trigger (`triggerCancelled` with `reason: "reduceOnly"`); a trigger placed while flat waits for a position. |
 | `oco` | `u64` | no | Optional non-zero OCO group id; firing one cancels peers in the same group. |
+| `positionSide` | string | in hedge mode | `"long"` or `"short"`. Required on derivatives when the account is in `hedge` mode (ADR 0028); refused with `422 PositionSide` in `oneWay` mode or on spot. |
 
 ## Response
 
@@ -68,7 +69,7 @@ Generated reference: [`placeTrigger` in the OpenAPI document](/rest/openapi/oper
 | 403 | `MissingScope`, `NotExternal` | Token lacks the `trade` scope, or the account is not open in the run. |
 | 404 | `UnknownInstrument`, `UnknownOrder` | Unknown instrument id, or order id not found. |
 | 409 | `DuplicateClOrdId` | `clOrdId` reused with a different request body. |
-| 422 | `PostOnlyWouldCross`, `ReduceOnlyWouldIncrease`, `InsufficientCollateral`, `BookRefused`, `NotOwner` | Venue rejected the order or action; see `reports` for details. |
+| 422 | `PostOnlyWouldCross`, `ReduceOnlyWouldIncrease`, `PositionSide`, `InsufficientCollateral`, `BookRefused`, `NotOwner` | Venue rejected the order or action; see `reports` for details. |
 | 429 | `RateLimited` | Per-gateway rate limit exceeded; retry after backoff. |
 | 503 | `IngressFull`, `RunEnded:sealing`, `RunEnded` | Venue queue full or run ended. |
 

@@ -9,9 +9,19 @@ import { Aside } from '@astrojs/starlight/components';
 
 Orders are sent inside an order session (see [Runs and sessions](/concepts/runs-and-sessions/#order-sessions)) on REST, WebSocket, FIX 4.4 or SBE. The rules on this page are the venue's and apply to every gateway; examples use the WebSocket JSON frames.
 
-## Netting (one-way mode)
+## Position modes (one-way and hedge)
 
-Xynthex holds **one signed net position per account and instrument** on every protocol (one-way mode): a buy while short reduces or closes the short rather than opening a separate long. To run two strategies that hold opposite sides simultaneously, use separate accounts. A hedge mode with separate long and short sides is tracked in issue #35.
+Every account runs in either **one-way** (`oneWay`, default) or **hedge** (`hedge`, ADR 0028) position mode. The mode persists across runs and can be read or changed via [`GET`](/rest/account/get-position-mode/) / [`PUT /api/v1/account/position-mode`](/rest/account/set-position-mode/), WebSocket `setPositionMode`, or **Account > Position mode** in the web app (switching requires no open derivative position, live derivative order, or open derivative trigger).
+
+- **One-way mode (`oneWay`)**: one signed net position per account and instrument; a buy while short reduces or closes the short. Orders must not carry `positionSide` (sending one rejects with `PositionSide`).
+- **Hedge mode (`hedge`)**: an account can hold both a `long` and a `short` leg simultaneously on the same perpetual, future or option, with margin computed on the net of the two legs. Spot has no legs. Every derivative order and trigger must name its leg in `positionSide` (`long` or `short`), else `422 PositionSide` (on FIX and SBE, omitting the leg on a derivative in hedge mode rejects with `Unsupported`):
+
+| `side` | `positionSide: "long"` | `positionSide: "short"` |
+|---|---|---|
+| `buy` | Opens or adds to long | Closes short |
+| `sell` | Closes long | Opens or adds to short |
+
+A closing order never flips the leg: sizing past the open leg (net of other resting closing orders on that leg) rejects with `ReduceOnlyWouldIncrease`. FIX names the leg via `PositionEffect (77)` (`O` open, `C` close); SBE (schema v5) uses `NewOrder.execInst` bits 2 (`long`) and 3 (`short`) and `PlaceTrigger.positionSide` (`1` long, `2` short).
 
 ## Order types
 
@@ -71,6 +81,7 @@ Quantity is a whole number of lots in `[minQty, maxQty]` of the instrument (1 to
 | `tif` | string | yes | `gtc`, `ioc` or `fok` |
 | `postOnly` | boolean | no | Default `false`. Limit orders only; rejects with `PostOnlyWouldCross` if the order would take liquidity |
 | `reduceOnly` | boolean | no | Default `false`. Rejects with `ReduceOnlyWouldIncrease` if the order would increase the account's position (not allowed on spot) |
+| `positionSide` | string | no | Hedge mode derivatives only: `"long"` or `"short"`. Required on derivatives in `hedge` mode; rejected with `PositionSide` in `oneWay` mode or on spot |
 
 Unknown fields are refused. Field errors detected by the gateway are answered with `edgeReject` and never reach the venue:
 
@@ -111,7 +122,7 @@ Every order produces a sequence of reports. Each report carries:
 | `orderAccepted` | `reqRef`, `reqSession`, `limit` (ticks; the collared limit for a market order) | The order entered the venue |
 | `orderRejected` | `reqRef`, `reqSession`, `reason`, `subCode`, `text` | Refused; nothing rests |
 | `fill` | `tradeId`, `liquidity` (`maker` or `taker`), `price`, `qty`, `fee` | One execution |
-| `orderDone` | `terminal` (`filled` or `cancelled`), `cancelReason` | The order is finished |
+| `orderDone` | `terminal` (`filled` or `cancelled`), `cancelReason`, `reqRef`, `reqSession` | The order is finished (`reqRef` and `reqSession` identify the cancel request when cancelled on request) |
 | `orderReplaced` | `reqRef`, `reqSession`, `price`, `qty` | Replace applied |
 | `replaceRejected` | `reqRef`, `reqSession`, `reason`, `subCode` | Replace refused; the order is unchanged unless it ended |
 | `cancelRejected` | `reqRef`, `reqSession`, `reason` | Cancel refused |
@@ -181,6 +192,7 @@ A trigger rests in the venue until a watched value crosses its level, then sends
 | `tif` | string | yes | Child time in force; `""` (empty) for market |
 | `reduceOnly` | boolean | yes | Child may only reduce the position (see below) |
 | `oco` | integer string | yes | One cancels other group; `"0"` for none |
+| `positionSide` | string | no | Hedge mode derivatives only: `"long"` or `"short"` |
 
 ~~~json
 {"type":"placeTrigger","reqId":"4","clOrdId":"2001","instrument":6,"side":"sell","qty":"2","source":"mark","op":"atOrBelow","level":"118000","ordType":"market","price":"0","tif":"","reduceOnly":true,"oco":"7"}

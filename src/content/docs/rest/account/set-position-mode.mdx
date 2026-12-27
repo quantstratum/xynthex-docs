@@ -1,0 +1,59 @@
+---
+title: "Set position mode"
+description: "PUT /api/v1/account/position-mode: switch the account between oneWay and hedge position modes."
+eyebrow: "REST API / ACCOUNT"
+sidebar:
+  label: "/account/position-mode"
+  badge:
+    text: PUT
+    variant: caution
+  order: 6
+---
+
+import Method from '../../../../components/Method.astro';
+
+Switches the account between `oneWay` and `hedge` position mode (ADR 0028). The mode can change only while the account holds no open derivative position, no live derivative order, and no open derivative trigger (spot balances and spot orders do not block the switch). Setting the mode counts against the order-entry rate limit and persists across runs.
+
+<Method put="/api/v1/account/position-mode" />
+
+Generated reference: [`setPositionMode` in the OpenAPI document](/rest/openapi/operations/setpositionmode/).
+
+Requires an API key with the `trade` scope (`401 NotAuthorized` without a valid key; `403 MissingScope` with an `account`-only key).
+
+## Request body
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `mode` | string | yes | `"oneWay"` or `"hedge"`. |
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `mode` | string | yes | The active mode (`"oneWay"` or `"hedge"`). |
+
+```json title="200 OK · response.json"
+{
+  "mode": "hedge"
+}
+```
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 400 | `Unsupported` | Invalid JSON body or unknown `mode` value. |
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 403 | `MissingScope`, `NotExternal` | Token lacks the `trade` scope, or the account is not open in the current run. |
+| 409 | `OpenPosition`, `LiveOrder`, `OpenTrigger` | The account currently has an open derivative position, live derivative order, or open derivative trigger. |
+| 429 | `RateLimited` | Order-entry or REST rate limit exceeded. |
+| 503 | `IngressFull`, `RunEnded:sealing`, `RunEnded` | Venue queue full or run ended. |
+
+## Example
+
+```bash
+curl -s -X PUT https://xynthex.quantstratum.com/api/v1/account/position-mode \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"mode":"hedge"}'
+```

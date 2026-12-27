@@ -1,0 +1,49 @@
+---
+title: "Get position mode"
+description: "GET /api/v1/account/position-mode: read whether the account is in oneWay or hedge position mode."
+eyebrow: "REST API / ACCOUNT"
+sidebar:
+  label: "/account/position-mode"
+  badge:
+    text: GET
+    variant: success
+  order: 5
+---
+
+import Method from '../../../../components/Method.astro';
+
+Returns the account's current position mode: `oneWay` (the default; one net position per instrument) or `hedge` (separate `long` and `short` legs per derivative, with margin on the net; ADR 0028). Matches `positionMode` in [`GET /api/v1/account`](/rest/account/get-account/). The mode persists across runs.
+
+<Method get="/api/v1/account/position-mode" />
+
+Generated reference: [`getPositionMode` in the OpenAPI document](/rest/openapi/operations/getpositionmode/).
+
+Requires an API key with the `trade` scope (`401 NotAuthorized` without a valid key; `403 MissingScope` with an `account`-only key).
+
+## Response
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `mode` | string | yes | `"oneWay"` or `"hedge"`. |
+
+```json title="200 OK · response.json"
+{
+  "mode": "oneWay"
+}
+```
+
+## Errors
+
+| HTTP | Reason | When |
+|---|---|---|
+| 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
+| 403 | `MissingScope`, `NotExternal` | Token lacks the `trade` scope, or the account is not open in the current run. |
+| 429 | `RateLimited` | Per-gateway rate limit exceeded. |
+| 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded` | Account view unavailable or run ended. |
+
+## Example
+
+```bash
+curl -s https://xynthex.quantstratum.com/api/v1/account/position-mode \
+  -H "Authorization: Bearer $XYNTHEX_TOKEN"
+```

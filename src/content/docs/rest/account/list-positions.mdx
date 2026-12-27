@@ -22,7 +22,7 @@ Generated reference: [`listPositions` in the OpenAPI document](/rest/openapi/ope
 Requires an API key with the `trade` scope (`401 NotAuthorized` without a valid key; `403 MissingScope` with an `account`-only key).
 
 <Aside type="note" title="positionId is opaque">
-Xynthex runs in one-way netted mode (one net position per account and instrument), so `positionId` stably identifies the instrument's position for the run while remaining compatible with a future hedge mode (issue #35). Treat `positionId` as an opaque string: clients must not parse it.
+In `oneWay` mode `positionId` is the instrument id; in `hedge` mode (ADR 0028) each open derivative leg has its own row with id `<instrument>:long` or `<instrument>:short` and a `positionSide` field. Always treat `positionId` as an opaque string: clients must not parse it.
 </Aside>
 
 ## Query parameters
@@ -55,6 +55,7 @@ Each `PositionView` carries:
 |---|---|---|---|
 | `positionId` | string | yes | Opaque, stable position identifier (do not parse). |
 | `instrument` | `u32` | yes | Instrument id. |
+| `positionSide` | string | no | `"long"` or `"short"`; present only on derivatives of an account in `hedge` mode (one row per open leg). |
 | `lots` | `i64` | yes | Signed lots (positive long, negative short). |
 | `basis` | `i128` | yes | Signed cash value at entry prices, quanta (positive long, negative short). |
 | `entryPrice` | decimal | no | Average entry price `basis / (lots * lot * contractSize)` in USDC per unit, rounded half-to-even to 12 places. |
@@ -63,7 +64,7 @@ Each `PositionView` carries:
 | `realised` | `i128` | yes | Cumulative realised PnL of the instrument's position, quanta (excludes fees and funding; the web's **rPnL net** column displays `realised` minus `fees`). |
 | `fees` | `i128` | yes | Cumulative fees, quanta (negative for net rebates). |
 | `funding` | `i128` | yes | Cumulative funding received, quanta (negative if paid). |
-| `im` | `i128` | no | Initial margin under the M2 rule, cash quanta: present on every REST row under M2 (`"0"` for spot and long options). Absent under the scenario margin rule (`xynthex-scenario-pm/1`). |
+| `im` | `i128` | no | Initial margin under the M2 rule, cash quanta: present on every REST row under M2 (`"0"` for spot and long options). Absent under the scenario margin rule (`xynthex-scenario-pm/1`). In `hedge` mode, margin is on the net position: the leg on the net side carries it whole and the other carries `"0"` (both `"0"` when equal). |
 | `mm` | `i128` | no | Maintenance margin, cash quanta, present as `im`. |
 | `greeks` | object | no | For options when `includeGreeks=true`: `{ forward, iv?, unit: { delta, gamma, vega, theta }, position: { delta, gamma, vega, theta } }`. Absent for spot, future and perpetual rows (their linear delta is included in top-level `greeks` totals) and for options with no mark. |
 

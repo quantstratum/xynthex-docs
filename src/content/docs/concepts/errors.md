@@ -57,6 +57,7 @@ A reason may carry a **detail** after a colon, for example `RunEnded:sealing` or
 | 32 | `PostOnlyWouldCross` | New order, replace | A `postOnly` limit order or replace would cross the book and take liquidity | Reprice passively or drop `postOnly` |
 | 33 | `ReduceOnlyWouldIncrease` | New order, replace | A `reduceOnly` order or replace would increase the account's position instead of reducing it | Size within the opposite open position or drop `reduceOnly` |
 | 34 | `UnknownPosition` | REST 404 | The requested `positionId` has no open position (unknown or flat) | Refresh open positions via `GET /api/v1/positions` |
+| 35 | `PositionSide` | New order, trigger (REST 422, WS, FIX, SBE) | Missing `positionSide` on a derivative in `hedge` mode (FIX/SBE return `Unsupported` when omitted), or `positionSide` sent in `oneWay` mode or on spot | Pass `"long"` or `"short"` on derivatives in `hedge` mode only; omit it in `oneWay` mode and on spot |
 
 ## BookRefused details
 
@@ -96,6 +97,7 @@ The detail after `BookRefused:` (WebSocket `text`; the book's code is in `subCod
 | 403 | `NotExternal` | Account endpoint (`/account`, `/positions`, `/triggers`, `/equity`, `/orders`) for an account that has no data in this run |
 | 404 | `UnknownInstrument` | The instrument id or symbol is not known |
 | 404 | `UnknownPosition` | The `positionId` has no open position (unknown or flat) |
+| 409 | `OpenPosition`, `LiveOrder`, `OpenTrigger` | `PUT /api/v1/account/position-mode` while the account holds an open derivative position, live derivative order, or open derivative trigger |
 | 429 | `RateLimited` | Per-account or per-IP rate limit exceeded; check `Retry-After` |
 | 503 | `IngressFull:hub` | The market view is not ready (for example at run start); retry |
 | 503 | `RunEnded`, `RunEnded:sealing` | The run has ended |

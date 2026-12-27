@@ -7,6 +7,29 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.77 (2026-12-27)
+
+- **Web hedge mode Stop TP/SL and chart/event leg labels**: in hedge mode, the Stop tab's TP/SL now picks Long or Short instead of Open/Close, and chart order/trigger tags and Account events fills indicate which leg they open or close. No API schema changes.
+
+## 1.2.76 (2026-12-27)
+
+- **Hedge mode on FIX and SBE (schema v5)**: FIX now accepts `PositionEffect (77)` (`O` open, `C` close) on `NewOrderSingle (D)` for orders and triggers in hedge mode and echoes it on `ExecutionReport (8)` ([FIX order entry](/fix/order-entry/#newordersingle-d)). SBE schema bumped to version `5` ([SBE schema](/sbe/schema/)), adding `NewOrder.execInst` bits 2 (`long`) and 3 (`short`), `PlaceTrigger.positionSide`, `OrderDone.reqRef`/`reqSession`, and `positionSide` on order reports, `AdlClose` and `TriggerAccepted` (older clients keep working by advancing by `blockLength`). Naming a leg in `oneWay` mode or on spot now rejects with `PositionSide` (S1 `35`); omitting a leg on a derivative in `hedge` mode rejects with `Unsupported` on FIX/SBE.
+- **REST settled forward and simultaneous order close**: [`GET /api/v1/reference`](/rest/reference/get-reference/) no longer returns the forward of an already settled expiry, and [`POST /api/v1/orders`](/rest/orders/place-order/) now always returns the state of the submitted order even when it immediately triggers the cancellation of another resting reduce-only order.
+
+## 1.2.75 (2026-12-27)
+
+- **Hedge mode over REST, WebSocket and web (ADR 0028, issue #35)**: added [`GET /api/v1/account/position-mode`](/rest/account/get-position-mode/), [`PUT /api/v1/account/position-mode`](/rest/account/set-position-mode/), WebSocket `setPositionMode`, and **Account > Position mode** to switch between `oneWay` (default) and `hedge` (persisting across runs; requires no open derivative position, live derivative order, or open derivative trigger). In `hedge` mode, derivative orders and triggers name `positionSide` (`long` or `short`), [`GET /api/v1/positions`](/rest/account/list-positions/) returns one row per open leg (`<instrument>:long`, `<instrument>:short`) with margin on the net, and [`GET /api/v1/account`](/rest/account/get-account/) exposes `positionMode` ([Orders](/concepts/orders/#position-modes-one-way-and-hedge)).
+- **Deposit balance cap and web focus/height**: `POST /auth/deposit` now refuses with `400` any deposit that would push a balance above `10^15` quanta; fixed keyboard focus after Cancel during loading and ticket fit up to 759 px height.
+
+## 1.2.74 (2026-12-27)
+
+- **Web short-window layout and sign-in focus**: gave two book levels per side to the ticket on 640 to 719 px high windows, kept book prices visible on wide windows under 640 px high, and preserved keyboard focus across the sign-in button and connecting card. No API schema changes.
+
+## 1.2.73 (2026-12-27)
+
+- **REST Bearer header, `orderDone` cancel ids and FIX trigger replace**: REST accepts the `Bearer` authorization scheme case-insensitively and returns `WWW-Authenticate: Bearer` on `401`; `orderDone` on WebSocket and REST now includes `reqRef` and `reqSession` for requested cancels; FIX `OrderCancelReplaceRequest (G)` targeting an open trigger now returns `Unsupported` as documented.
+- **Web landscape mobile Trade, instrument keyboard scroll and login transition**: stacked Trade panels with scrolling under 640 px height, fixed arrow-key scrolling in the instrument list, kept the login card visible until the trading screen finishes loading, and standardized "API key" wording.
+
 ## 1.2.72 (2026-12-27)
 
 - **Core hedge mode foundation (ADR 0028, issue #35)**: added core, tape, checkpoint and run-carry support for holding both a long and a short leg in the same derivative with margin on the net. No protocol or UI exposes hedge mode yet, and one-way accounts are unchanged. No OpenAPI schema changes.
