@@ -50,7 +50,7 @@ Generated reference: [`massCancel` in the OpenAPI document](/rest/openapi/operat
 
 | HTTP | Reason | When |
 |---|---|---|
-| 400 | `Unsupported`, `UnknownOrderRef` | Malformed JSON body, invalid parameter, or unknown `clOrdId` in your REST session. |
+| 400 | `Unsupported` | Invalid `side` or `instrument` value, unknown query parameter, or any query parameter given more than once (`param` and `detail` name the issue; nothing is cancelled). |
 | 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
 | 403 | `MissingScope`, `NotExternal` | Token lacks the `trade` scope, or the account is not open in the run. |
 | 404 | `UnknownInstrument`, `UnknownOrder` | Unknown instrument id, or order id not found. |

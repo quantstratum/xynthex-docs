@@ -7,6 +7,16 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.79 (2026-12-28)
+
+- **WebSocket binary frame errors and explicit close codes**: after `hello`, a binary client frame now receives `{"type":"error","reason":"Unsupported"}` instead of being silently dropped; frame-level disconnects now send explicit WebSocket close codes (`1009` over 64 KiB, `1007` non-UTF-8 text, `1002` invalid frame, `1003` binary `hello`) ([WebSocket connection](/websocket/connection/)).
+- **Web Fills keyboard scroll and tab scroll reset**: made Fills in the account panel a keyboard Tab stop for scrolling, and reset scroll position to the top when switching tabs in the account panel, Portfolio orders, and the account dialog.
+
+## 1.2.78 (2026-12-28)
+
+- **Mass cancel duplicate query filter rejection**: [`DELETE /api/v1/orders`](/rest/orders/mass-cancel/) now rejects repeated query parameters (as well as unknown query parameters) with `400 Unsupported` (`param` and `detail`) and cancels nothing instead of silently using only the last value.
+- **Documentation and web keyboard scroll**: clarified `acctSeq` gaps for protocol-unrepresented events and FOK self-trade rejection (`BookRefused:InsufficientLiquidity`) ([Orders](/concepts/orders/)), and made Order history and Account events keyboard Tab stops for scrolling.
+
 ## 1.2.77 (2026-12-27)
 
 - **Web hedge mode Stop TP/SL and chart/event leg labels**: in hedge mode, the Stop tab's TP/SL now picks Long or Short instead of Open/Close, and chart order/trigger tags and Account events fills indicate which leg they open or close. No API schema changes.

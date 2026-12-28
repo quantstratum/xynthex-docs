@@ -103,7 +103,7 @@ Every order produces a sequence of reports. Each report carries:
 
 | Field | Type | Description |
 |---|---|---|
-| `acctSeq` | integer string | Per account report sequence, from 1, contiguous in a replay |
+| `acctSeq` | integer string | Per account report sequence, from 1. May have gaps on a given protocol where the account store holds an event that protocol has no message for |
 | `seq` | integer string | Venue input sequence that produced the report |
 | `index` | integer | Position of the output within that input |
 | `t` | integer string | Simulated time, ns |
@@ -173,7 +173,7 @@ Only the session that owns an order can replace it. A `qty` of `0` is refused (`
 
 ## Self-trade prevention
 
-Self-trade prevention is always on, per account, on every instrument, in **cancel taker** mode: when an incoming order would match a resting order of the same account, the incoming order is canceled at that point with `cancelReason: "selfTradePrevention"`. Fills it made against other accounts before that stand. If it is stopped before any fill, it is rejected with `BookRefused:SelfTradePrevention`. The resting order is untouched. Two sessions of the same account count as one identity.
+Self-trade prevention is always on, per account, on every instrument, in **cancel taker** mode: when an incoming order would match a resting order of the same account, the incoming order is canceled at that point with `cancelReason: "selfTradePrevention"`. Fills it made against other accounts before that stand. If it is stopped before any fill, it is rejected with `BookRefused:SelfTradePrevention` (for a FOK that meets only your own resting order, the rejection is `BookRefused:InsufficientLiquidity` because it cannot fill completely). The resting order is untouched. Two sessions of the same account count as one identity.
 
 ## Trigger orders
 
