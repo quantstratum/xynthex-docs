@@ -7,6 +7,18 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.94 (2026-12-29)
+
+- **Web liquidation fill and order labels**: Account events, Fills, Order history and exported CSVs now distinguish liquidation orders and fills from the account's own. No API schema changes.
+
+## 1.2.93 (2026-12-29)
+
+- **SBE `EdgeReject` request ids and between-run hedged settlement**: SBE `EdgeReject` for `RateLimited`, `IngressFull` and `RunEnded` now echoes the request's `clOrdId` and `orderId` (previously `0`); documented that hedged legs whose instrument expired between runs settle as a single net `atRunStart` row with no `positionSide` (or no row when equal in size) ([Account summary](/rest/account/get-account/)).
+
+## 1.2.92 (2026-12-29)
+
+- **Liquidation spot XYZ sale reporting and hedge margin note**: liquidation sales of held XYZ are now reported on every protocol with `session: 0` (accept, fills and done) and included in `GET /api/v1/fills`, positions and `positionCount`; the web liquidation notice mentions XYZ sales; and documented that a hedged account with equal long and short legs and no cash must deposit before closing either leg ([Orders](/concepts/orders/#position-modes-one-way-and-hedge)).
+
 ## 1.2.91 (2026-12-29)
 
 - **Documentation clarifications (hedged positions and FIX tag 77)**: clarified that `GET /api/v1/positions` rows do not carry a liquidation price (the web shows its own estimate), and that FIX `PositionEffect (77)` values outside the dictionary receive a session `Reject (35=3)` while `R` and `F` return `Unsupported` ([FIX order entry](/fix/order-entry/#newordersingle-d)).

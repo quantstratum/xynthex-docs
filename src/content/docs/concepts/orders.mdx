@@ -21,7 +21,7 @@ Every account runs in either **one-way** (`oneWay`, default) or **hedge** (`hedg
 | `buy` | Opens or adds to long | Closes short |
 | `sell` | Closes long | Opens or adds to short |
 
-A closing order never flips the leg: sizing past the open leg (net of other resting closing orders on that leg) rejects with `ReduceOnlyWouldIncrease`. FIX names the leg via `PositionEffect (77)` (`O` open, `C` close); SBE (schema v5) uses `NewOrder.execInst` bits 2 (`long`) and 3 (`short`) and `PlaceTrigger.positionSide` (`1` long, `2` short).
+A closing order never flips the leg: sizing past the open leg (net of other resting closing orders on that leg) rejects with `ReduceOnlyWouldIncrease`. Because closing one leg leaves the opposite leg uncovered, an account left with equal-sized long and short legs and no cash must deposit before it can close either leg. FIX names the leg via `PositionEffect (77)` (`O` open, `C` close); SBE (schema v5) uses `NewOrder.execInst` bits 2 (`long`) and 3 (`short`) and `PlaceTrigger.positionSide` (`1` long, `2` short).
 
 ## Order types
 
