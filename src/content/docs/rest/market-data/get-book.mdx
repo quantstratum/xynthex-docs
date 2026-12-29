@@ -13,7 +13,7 @@ sidebar:
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 import Method from '../../../../components/Method.astro';
 
-Returns the full-depth aggregated L2 order book of one instrument at the latest release of your feed. Prices are integer ticks and quantities are integer lots.
+Returns the full-depth aggregated L2 order book of one instrument at the latest release of your feed, or the L3 order queue per level when `orders=true` is passed (ADR 0032). Prices are integer ticks and quantities are integer lots.
 
 <Method get="/api/v1/book/{id}" />
 
@@ -25,18 +25,24 @@ Generated reference: [`getBook` in the OpenAPI document](/rest/openapi/operation
 |---|---|---|---|
 | `id` | `u32` | yes | Instrument id. |
 
+## Query parameters
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `orders` | bool | no | When `true`, each level includes `orders`: resting orders in queue order (`[{ orderId, qty }]`, showing only visible lots; ADR 0032). Default `false`. |
+
 ## Response
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `book` | object | yes | `instrument`, `instSeq`, `bids` (best bid first) and `asks` (best ask first), each level `{ price, qty }` in integer ticks and lots. |
+| `book` | object | yes | `instrument`, `instSeq`, `bids` (best bid first) and `asks` (best ask first), each level `{ price, qty }` in integer ticks and lots (plus `orders` when `orders=true`). |
 | `feedSeq`, `releaseT` | `u64` | yes | Release the snapshot was taken at. |
 
 ## Errors
 
 | HTTP | Reason | When |
 |---|---|---|
-| 400 | `Unsupported` | Invalid path or query parameter. |
+| 400 | `Unsupported` | Invalid `id` (not a `u32`), invalid `orders` value, or `orders` given more than once (`param` and `detail` name the issue). |
 | 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
 | 404 | `UnknownInstrument` | Instrument id is not in your feed. |
 | 429 | `RateLimited` | Per-gateway rate limit exceeded. |

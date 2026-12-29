@@ -71,9 +71,9 @@ Direction: client to server. Answer: `ExecutionReport (8)`.
 | 99 | StopPx | Price | C | Trigger level. Required for `40=3`, `4`, `J` |
 | 59 | TimeInForce | char | N | `1` GoodTillCancel (default), `3` ImmediateOrCancel, `4` FillOrKill |
 | 18 | ExecInst | MultipleValueString | N | `6` post only (plain limit orders); `E` reduce only (plain orders and triggers); `6` and `E` may be combined space-separated |
-| 77 | PositionEffect | char | C | Hedge mode derivatives (orders and triggers): `O` open, `C` close (`54=1` + `77=O` and `54=2` + `77=C` are long; `54=2` + `77=O` and `54=1` + `77=C` are short). Echoed on `ExecutionReport (8)`. Any other value is `Unsupported`; sending `77` in `oneWay` mode or on spot is `PositionSide`; omitting it on a derivative in `hedge` mode is `Unsupported` |
+| 77 | PositionEffect | char | C | Hedge mode derivatives (orders and triggers): `O` open, `C` close (`54=1` + `77=O` and `54=2` + `77=C` are long; `54=2` + `77=O` and `54=1` + `77=C` are short). Echoed on `ExecutionReport (8)`. `R` and `F` are `Unsupported`; values outside the FIX dictionary receive a session `Reject (35=3)`; sending `77` in `oneWay` mode or on spot is `PositionSide`; omitting it on a derivative in `hedge` mode is `Unsupported` |
 | 20019 | TriggerSource | int | N | Triggers only: `1` last trade price (default), `2` mark price, `3` index |
-| 111 | MaxFloor | Qty | N | Not supported: any value is refused |
+| 111 | MaxFloor | Qty | N | Iceberg display quantity in lots (`gtc` limit orders only, `minQty` to `OrderQty`, at least `OrderQty / 100`; ADR 0031). Echoed on reports; on `G` it may restate the order's display quantity, not change it. Invalid values reject with `InvalidDisplayQty` |
 
 ### Order types
 

@@ -1,13 +1,16 @@
 ---
 title: SBE schema
-description: Primitive types, composites (Ticks128, Quanta128, Dec128), fixed strings and every enumerated value of the Xynthex SBE schema 22617 version 5.
+description: Primitive types, composites (Ticks128, Quanta128, Dec128), fixed strings and every enumerated value of the Xynthex SBE schema 22617 version 6.
 sidebar:
   order: 2
 ---
 
-Schema id `22617`, version `5`, little endian. All integers are little endian two's complement or unsigned as named.
+Schema id `22617`, version `6`, little endian. All integers are little endian two's complement or unsigned as named.
 
-Version 5 adds hedge mode leg selection and reporting (ADR 0028): `NewOrder.execInst` bits 2 (`long`, value `4`) and 3 (`short`, value `8`) combined with bit 0 (`postOnly`, `1`) and bit 1 (`reduceOnly`, `2`); `PlaceTrigger.positionSide` (`0` none, `1` long, `2` short); `OrderDone.reqRef` and `reqSession`; and `positionSide` on order reports, `AdlClose` and `TriggerAccepted`. Older clients keep working by advancing each message using the header's `blockLength`.
+- **Version 6** adds iceberg orders (ADR 0031: `NewOrder.displayQty` and `OrderAccepted.displayQty`, `0` for plain orders) and level-3 order book queues on request (ADR 0032: `Subscribe.orders` and `BookOrders`, template `25`, sent after each `BookSnapshot` and `BookDelta`).
+- **Version 5** adds hedge mode leg selection and reporting (ADR 0028: `NewOrder.execInst` bits 2 (`long`, `4`) and 3 (`short`, `8`) combined with bit 0 (`postOnly`, `1`) and bit 1 (`reduceOnly`, `2`); `PlaceTrigger.positionSide` (`0` none, `1` long, `2` short); `OrderDone.reqRef` and `reqSession`; and `positionSide` on order reports, `AdlClose` and `TriggerAccepted`).
+
+Older clients keep working by advancing each message using the header's `blockLength`.
 
 ## Primitive types
 

@@ -19,17 +19,24 @@ Returns the last published mark price (and open interest for derivatives) of eve
 
 Generated reference: [`listMarks` in the OpenAPI document](/rest/openapi/operations/listmarks/).
 
+## Query parameters
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `includeGreeks` | bool | no | When `true`, includes Black 76 Greeks and implied volatility on every option mark (`default false`). |
+
 ## Response
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `marks` | array | yes | Entries with `instrument`, `t` (`u64` ns), `value` (decimal string) and optional `openInterest` (`u64` lots). |
+| `marks` | array | yes | Entries with `instrument`, `t` (`u64` ns), `value` (decimal string), optional `openInterest` (`u64` lots), and optional `greeks` (for options when `includeGreeks=true`). |
 | `feedSeq`, `releaseT` | `u64` | yes | Release the answer is current to. |
 
 ## Errors
 
 | HTTP | Reason | When |
 |---|---|---|
+| 400 | `Unsupported` | Invalid or repeated `includeGreeks` query parameter (`param` and `detail` name the issue). |
 | 401 | `NotAuthorized` | Missing, expired or revoked bearer token. |
 | 429 | `RateLimited` | Per-gateway rate limit exceeded. |
 | 503 | `IngressFull:hub`, `RunEnded:sealing`, `RunEnded`, `Unsupported:feed` | Your feed's view is not available or the run has ended. |

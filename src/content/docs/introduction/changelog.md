@@ -7,6 +7,55 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.91 (2026-12-29)
+
+- **Documentation clarifications (hedged positions and FIX tag 77)**: clarified that `GET /api/v1/positions` rows do not carry a liquidation price (the web shows its own estimate), and that FIX `PositionEffect (77)` values outside the dictionary receive a session `Reject (35=3)` while `R` and `F` return `Unsupported` ([FIX order entry](/fix/order-entry/#newordersingle-d)).
+
+## 1.2.90 (2026-12-28)
+
+- **Web focus retention when an order ends**: when an order ends while keyboard focus is in its row (such as after a Modify that fills it), focus now moves to the next order's Modify button or the panel instead of falling to the page. No API schema changes.
+
+## 1.2.89 (2026-12-28)
+
+- **Web Modify self-trade notice and alert colors**: when a Modify is cancelled because its new price meets your own resting order, the UI now displays the reason; Account events name the book's refusal reason on Modify; and liquidation-in-progress and failed report-recovery notices render in red. No API schema changes.
+
+## 1.2.88 (2026-12-28)
+
+- **Replace quantity and `BookRefused` documentation**: clarified across REST docs and OpenAPI that replace `qty` (and `orderReplaced.qty`) is the new open quantity excluding already-filled lots (send `leaves` to change price only), that a replace refused with `BookRefused` (e.g. self-trade prevention) cancels the order ([Orders](/concepts/orders/#replace)), and that SBE and FIX carry trigger orders since SBE schema version 3.
+
+## 1.2.87 (2026-12-28)
+
+- **Web Chain accessible mark status and guest deletion logs**: Chain mark accessible names now include status (e.g. `mark 62.21 Expired`), and the auth service logs guest account deletions with reason (sign-out or 24-hour idle). No API schema changes.
+
+## 1.2.86 (2026-12-28)
+
+- **Web Chain settled expiry display**: once an expiry settles, the Chain header displays **Settled** with the settlement price instead of the last forward, strikes and term structure show **Settle**, and pages opened after expiry load strikes immediately. No API schema changes.
+
+## 1.2.85 (2026-12-28)
+
+- **WebSocket timeout and slow-consumer close codes**: server closes now send explicit close codes `4008` (`HeartbeatTimeout`) and `4009` (`SlowConsumer`) ([WebSocket connection](/websocket/connection/)); web Modify errors in Open orders wrap cleanly on narrow rows with concise iceberg limit text.
+
+## 1.2.84 (2026-12-28)
+
+- **WebSocket `runEnded` close code, REST `/book` duplicate `orders` and FIX session checks**: WebSocket closes after `runEnded` now carry code `1001` (`the run is over`); [`GET /api/v1/book/{id}`](/rest/market-data/get-book/) rejects repeated `orders` query parameters with `400 Unsupported`; FIX rejects `TestRequest` missing `TestReqID (112)` and `PossDupFlag (43)=Y` with missing or future `OrigSendingTime (122)`; and web Open orders shows iceberg display quantity only while part is hidden.
+
+## 1.2.83 (2026-12-28)
+
+- **Iceberg orders across all protocols (ADR 0031)**: `gtc` limit orders now accept `displayQty` on REST ([Place order](/rest/orders/place-order/)), WebSocket (`newOrder`), SBE schema version `6` ([SBE schema](/sbe/schema/)), and FIX `MaxFloor (111)` ([FIX order entry](/fix/order-entry/#newordersingle-d)), plus the web ticket. Hidden lots are excluded from public depth and marks; invalid values reject with `InvalidDisplayQty` (S1 `36`, [Errors](/concepts/errors/)).
+- **L3 book by orders on request (ADR 0032)**: request per-level resting order queues (`[{ orderId, qty }]` in priority order) via [`GET /api/v1/book/{id}?orders=true`](/rest/market-data/get-book/), WebSocket `"orders": true` on market data `subscribe`, or SBE `Subscribe.orders` (`BookOrders`, template `25`, schema v6).
+
+## 1.2.82 (2026-12-28)
+
+- **RL execution environment, FIX validation, 4,096 carried accounts and guest rate limits**: added `xynthex/Execution1-v1` RL environment (ADR 0030); FIX rejects unsupported execution-modifying fields (`MinQty`, `ExpireTime`, `EffectiveTime`, `MaxShow`, peg/discretion/percentage/foreign currency) and mismatched `ExecInst` on `G` with `Unsupported`; runs now carry up to 4,096 accounts; `POST /auth/guest` rate-limits to 30 burst then 1/min per address (`429` with `Retry-After`); and repeated query parameters return `400` across `/instruments`, `/trades/{id}`, `/candles/{key}`, `/index`, `/fills` and `/runs`.
+
+## 1.2.81 (2026-12-28)
+
+- **Value agents (ADR 0029) and `bookDelta` note**: added eight simulated value agents trading against order-flow impact, and documented that `bookDelta` may carry levels with no net change or `0` for unseen levels.
+
+## 1.2.80 (2026-12-28)
+
+- **Live WebSocket option Greeks, `/marks?includeGreeks=true` and typed OpenAPI reports**: pass `"greeks": true` on WebSocket account `subscribe` ([Account view](/websocket/account/#subscribe-account)) or market data `subscribe` to stream Black 76 Greeks live; added `includeGreeks=true` on [`GET /api/v1/marks`](/rest/reference/list-marks/); typed every OpenAPI order report and fill schema by `type`; added `arbitrage` counters to `GET /api/v1/status`; and fixed `POST /api/v1/orders` right after `DELETE /api/v1/session` waiting for session close instead of returning `409 SessionLimit`.
+
 ## 1.2.79 (2026-12-28)
 
 - **WebSocket binary frame errors and explicit close codes**: after `hello`, a binary client frame now receives `{"type":"error","reason":"Unsupported"}` instead of being silently dropped; frame-level disconnects now send explicit WebSocket close codes (`1009` over 64 KiB, `1007` non-UTF-8 text, `1002` invalid frame, `1003` binary `hello`) ([WebSocket connection](/websocket/connection/)).

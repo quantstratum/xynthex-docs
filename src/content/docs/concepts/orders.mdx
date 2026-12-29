@@ -32,7 +32,7 @@ A closing order never flips the leg: sizing past the open leg (net of other rest
 
 A market order with no opposite side in the book is rejected with `NoOppositePrice`; one whose collared limit would overflow is rejected with `CollarOverflow`. A market sell's limit is at least 1 tick. Fills of a market order never go beyond the collar; any remainder is canceled (`iocRemainder`).
 
-Limit orders support `postOnly` (rejects with `PostOnlyWouldCross` instead of taking liquidity) and plain orders support `reduceOnly` (rejects with `ReduceOnlyWouldIncrease` instead of increasing position) across REST, WebSocket, FIX 4.4 and SBE. Iceberg (`MaxFloor`), day and good-till-date orders are not supported: `MaxFloor (111)` and `TimeInForce (59)` `0` or `6` are refused with `Unsupported`.
+Limit orders support `postOnly` (rejects with `PostOnlyWouldCross` instead of taking liquidity), `reduceOnly` (rejects with `ReduceOnlyWouldIncrease` instead of increasing position), and **iceberg orders** via `displayQty` (FIX `MaxFloor (111)`, SBE schema v6 `displayQty`, ADR 0031) across REST, WebSocket, FIX 4.4 and SBE. An iceberg `gtc` limit order displays `displayQty` lots at a time and hides the rest, refilling at the back of the queue when each tranche fills (`InvalidDisplayQty`, S1 `36`, if `0`, below `minQty`, above `qty`, below `qty / 100`, or on market/IOC/FOK; hidden quantity is excluded from public depth and marks). Day and good-till-date orders are not supported: `TimeInForce (59)` `0` or `6` are refused with `Unsupported`.
 
 ## Time in force
 
@@ -82,6 +82,7 @@ Quantity is a whole number of lots in `[minQty, maxQty]` of the instrument (1 to
 | `postOnly` | boolean | no | Default `false`. Limit orders only; rejects with `PostOnlyWouldCross` if the order would take liquidity |
 | `reduceOnly` | boolean | no | Default `false`. Rejects with `ReduceOnlyWouldIncrease` if the order would increase the account's position (not allowed on spot) |
 | `positionSide` | string | no | Hedge mode derivatives only: `"long"` or `"short"`. Required on derivatives in `hedge` mode; rejected with `PositionSide` in `oneWay` mode or on spot |
+| `displayQty` | integer string | no | Iceberg `gtc` limit orders only: lots displayed at a time (`minQty` to `qty`, at least `qty / 100`); refused with `InvalidDisplayQty` otherwise |
 
 Unknown fields are refused. Field errors detected by the gateway are answered with `edgeReject` and never reach the venue:
 
@@ -169,7 +170,7 @@ A normal flow for a crossing limit order: `orderAccepted`, then one `fill` per e
 | Same price, same `qty` | No change |
 | New price or larger `qty` | Canceled and added again with the same `orderId`, at the back of the queue; may trade at once like a new order |
 
-Only the session that owns an order can replace it. A `qty` of `0` is refused (`ZeroQuantity`); cancel instead. If the venue refuses the order at its new terms before any fill, the replace is rejected and the order ends with `cancelReason: "replaceRejected"`. Side, instrument, type and time in force cannot change. On FIX, `OrderQty (38)` of an Order Cancel/Replace Request is also the new open quantity.
+Only the session that owns an order can replace it. A `qty` of `0` is refused (`ZeroQuantity`); cancel instead. If the venue refuses the order at its new terms before any fill (including `BookRefused` such as self-trade prevention), the replace is rejected and the order ends with `cancelReason: "replaceRejected"`. Side, instrument, type and time in force cannot change. Iceberg orders keep their `displayQty` across replaces (changing price or quantity moves them to the back of the queue; growing past `100 * displayQty` rejects with `InvalidDisplayQty` and leaves the order unchanged). On FIX, `OrderQty (38)` of an Order Cancel/Replace Request is also the new open quantity.
 
 ## Self-trade prevention
 

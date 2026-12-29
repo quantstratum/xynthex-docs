@@ -38,6 +38,7 @@ Repeating `POST /api/v1/orders` with the same `clOrdId` and the same body return
 | `postOnly` | bool | no | Limit only: reject with `PostOnlyWouldCross` instead of crossing the book. Default `false`. |
 | `reduceOnly` | bool | no | Only reduce an existing position; reject with `ReduceOnlyWouldIncrease` otherwise. Not valid on the spot book (which holds balances, not a position): `true` on spot returns `400 Unsupported` (`param: "reduceOnly"`). Default `false`. |
 | `positionSide` | string | in hedge mode | `"long"` or `"short"`. Required on derivatives when the account is in `hedge` mode (ADR 0028); refused with `422 PositionSide` in `oneWay` mode or on spot. |
+| `displayQty` | `u64` | no | Iceberg display quantity in lots (`gtc` limit orders only; `minQty` to `qty`, at least `qty / 100`; ADR 0031). Refused with `422 InvalidDisplayQty` otherwise. |
 
 ## Response
 
@@ -84,7 +85,7 @@ Repeating `POST /api/v1/orders` with the same `clOrdId` and the same body return
 | 403 | `MissingScope`, `NotExternal` | Token lacks the `trade` scope, or the account is not open in the run. |
 | 404 | `UnknownInstrument`, `UnknownOrder` | Unknown instrument id, or order id not found. |
 | 409 | `DuplicateClOrdId` | `clOrdId` reused with a different request body. |
-| 422 | `PriceBand`, `NotActive`, `PostOnlyWouldCross`, `ReduceOnlyWouldIncrease`, `PositionSide`, `InsufficientCollateral`, `BookRefused`, `NotOwner` | Venue rejected the order or action (e.g. resting order beyond the price band, expired instrument, missing or disallowed `positionSide`, `BookRefused` with `text: "InsufficientLiquidity"`, or `BookRefused` with `text: "SelfTradePrevention"` when an order would first trade with your own resting order, which keeps resting; if it trades with others first, the response is `200 accepted` with those fills followed by `orderDone` `cancelReason: "selfTradePrevention"`); see `reports` for details. |
+| 422 | `PriceBand`, `NotActive`, `PostOnlyWouldCross`, `ReduceOnlyWouldIncrease`, `PositionSide`, `InvalidDisplayQty`, `InsufficientCollateral`, `BookRefused`, `NotOwner` | Venue rejected the order or action (e.g. resting order beyond the price band, expired instrument, missing or disallowed `positionSide`, invalid iceberg `displayQty`, `BookRefused` with `text: "InsufficientLiquidity"`, or `BookRefused` with `text: "SelfTradePrevention"` when an order would first trade with your own resting order, which keeps resting; if it trades with others first, the response is `200 accepted` with those fills followed by `orderDone` `cancelReason: "selfTradePrevention"`); see `reports` for details. |
 | 429 | `RateLimited` | Per-gateway rate limit exceeded; retry after backoff. |
 | 503 | `IngressFull`, `RunEnded:sealing`, `RunEnded` | Venue queue full or run ended. |
 

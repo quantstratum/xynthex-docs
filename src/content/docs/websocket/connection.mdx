@@ -21,7 +21,7 @@ wss://xynthex.quantstratum.com/ws
 | Transport | WebSocket over TLS, port 443 |
 | Frames | Text frames, one JSON object each, UTF-8. After `hello`, a binary frame is answered with `{"type":"error","reason":"Unsupported"}` (connection stays open). A binary `hello` closes with code `1003`. |
 | Protocol version | `1`, sent in `hello` and echoed in `welcome` |
-| Largest client message | 64 KiB; protocol frame rejections close with a WebSocket close code: `1009` (over 64 KiB), `1007` (non-UTF-8 text), `1002` (invalid frame), `1003` (binary `hello`) |
+| Largest client message | 64 KiB; server-initiated closes carry explicit WebSocket close codes: `1001` (`the run is over`, after `runEnded`), `1002` (invalid frame), `1003` (binary `hello`), `1007` (non-UTF-8 text), `1009` (over 64 KiB), `4003` (`NotAuthorized:revoked` or `NotAuthorized:expired`), `4008` (`HeartbeatTimeout`), `4009` (`SlowConsumer`) |
 | Authentication | The token in the first frame (`hello`); never in the URL or a header |
 | Data types | As REST: [data types](/rest/overview/#data-types), [units](/rest/overview/#units) and [timestamps](/rest/overview/#timestamps) |
 

@@ -17,6 +17,7 @@ Client to server.
 | `type` | string | yes | `"subscribe"` |
 | `id` | `u32` | yes | Request id, echoed in the snapshot. |
 | `scope` | string | yes | `"account"` |
+| `greeks` | bool | no | Default `false`. When `true`, includes Black 76 option Greeks on option positions and per-underlying portfolio totals in `collateral` (ADR 0024). |
 
 No other field is allowed (an `instruments` field makes the frame unparsable).
 
@@ -166,7 +167,7 @@ A new collateral view. Amounts are cash quanta (10^-`cashDecimals` USDC) unless 
 
 A collateral view is computed at the marks of its input, and is held until your feed has released those marks, so the view never shows a price before market data does.
 
-Option Greeks are not streamed on the WebSocket account view. Poll [`GET /api/v1/positions?includeGreeks=true`](/rest/account/list-positions/) or [`GET /api/v1/positions/{positionId}?includeGreeks=true`](/rest/account/get-position/), comparing `seq`, when you need Black 76 Greeks.
+Pass `"greeks": true` in the account `subscribe` (or on a market data `subscribe` for option `mark` Greeks) to stream Black 76 Greeks live; you can also poll [`GET /api/v1/positions?includeGreeks=true`](/rest/account/list-positions/), [`GET /api/v1/positions/{positionId}?includeGreeks=true`](/rest/account/get-position/), or [`GET /api/v1/marks?includeGreeks=true`](/rest/reference/list-marks/).
 
 ## Sequencing
 

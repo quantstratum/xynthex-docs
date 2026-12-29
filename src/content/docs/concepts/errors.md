@@ -58,6 +58,7 @@ A reason may carry a **detail** after a colon, for example `RunEnded:sealing` or
 | 33 | `ReduceOnlyWouldIncrease` | New order, replace | A `reduceOnly` order or replace would increase the account's position instead of reducing it | Size within the opposite open position or drop `reduceOnly` |
 | 34 | `UnknownPosition` | REST 404 | The requested `positionId` has no open position (unknown or flat) | Refresh open positions via `GET /api/v1/positions` |
 | 35 | `PositionSide` | New order, trigger (REST 422, WS, FIX, SBE) | Missing `positionSide` on a derivative in `hedge` mode (FIX/SBE return `Unsupported` when omitted), or `positionSide` sent in `oneWay` mode or on spot | Pass `"long"` or `"short"` on derivatives in `hedge` mode only; omit it in `oneWay` mode and on spot |
+| 36 | `InvalidDisplayQty` | New order, replace (REST 422, WS, FIX, SBE) | Iceberg `displayQty` (FIX `MaxFloor`) is `0`, below `minQty`, above `qty`, below `qty / 100`, or set on a market/IOC/FOK order | Use a `gtc` limit order with `displayQty` in `[max(minQty, ceil(qty / 100)), qty]` |
 
 ## BookRefused details
 
