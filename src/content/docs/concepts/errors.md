@@ -99,6 +99,7 @@ The detail after `BookRefused:` (WebSocket `text`; the book's code is in `subCod
 | 404 | `UnknownInstrument` | The instrument id or symbol is not known |
 | 404 | `UnknownPosition` | The `positionId` has no open position (unknown or flat) |
 | 409 | `OpenPosition`, `LiveOrder`, `OpenTrigger` | `PUT /api/v1/account/position-mode` while the account holds an open derivative position, live derivative order, or open derivative trigger |
+| 413 | `Unsupported` | Request body exceeds 2 MB (`param: "body"`, `detail: "at most 2 MB"`) |
 | 429 | `RateLimited` | Per-account or per-IP rate limit exceeded; check `Retry-After` |
 | 503 | `IngressFull:hub` | The market view is not ready (for example at run start); retry |
 | 503 | `RunEnded`, `RunEnded:sealing` | The run has ended |
@@ -117,6 +118,7 @@ The web account endpoints answer JSON `{"error":"<message>"}`:
 | 401 | `not signed in`, `session expired` | Sign in again |
 | 403 | `guest accounts disabled` | Temporary accounts are not available |
 | 404 | `api key not found` | Revoking a key that does not exist |
+| 413 | `body too large` | Request body exceeds 2 MB |
 | 429 | `rate limited` | Too many requests; back off and retry |
 | 500 | `logout failed` | `POST /auth/logout` when the account store fails: the session stands and the cookie is kept; retry |
 | 502 | | The venue could not be reached; retry |

@@ -7,6 +7,22 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.98 (2026-12-30)
+
+- **FIX burst handling without silent disconnect**: writing more than 1,024 FIX messages in one burst no longer closes the session without a Logout; each message now receives its answer (`IngressFull` or `RateLimited` when over a limit), matching SBE and WebSocket.
+
+## 1.2.97 (2026-12-29)
+
+- **Consistent JSON `413` over 2 MB on public host**: raised the public proxy limit from 1 MB to match the services' 2 MB cap so oversized bodies return JSON `413` instead of an HTML proxy page, aligned `/auth` to return `413` (not `400`) for bodies over 2 MB, and documented `413` on every route with a request body ([Errors](/concepts/errors/#rest-errors)).
+
+## 1.2.96 (2026-12-29)
+
+- **Consistent JSON errors for bad paths, bodies and `/auth` query flags**: `DELETE /auth/api-keys/{id}` with an invalid `allow_self` (and the Google callback) now return JSON `400` instead of plain text; REST bodies over 2 MB (`413`) and non-UTF-8 paths (`400`) now return `{"reason":"Unsupported"}` (with `param` and `detail` on `413`).
+
+## 1.2.95 (2026-12-29)
+
+- **`GET /api/v1/runs` large `before` cursor**: passing a `before` value of `2^63` or higher to [`GET /api/v1/runs`](/rest/run/list-runs/) now returns the newest page of runs instead of `503 Unsupported:history`.
+
 ## 1.2.94 (2026-12-29)
 
 - **Web liquidation fill and order labels**: Account events, Fills, Order history and exported CSVs now distinguish liquidation orders and fills from the account's own. No API schema changes.
