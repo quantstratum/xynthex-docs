@@ -128,7 +128,7 @@ Order entry happens inside an **order session**. Market data and the account vie
 |---|---|---|---|
 | `id` | integer (u32) | yes | Client chosen id, echoed on an error |
 | `cod` | string | yes | Cancel on disconnect: `accountDefault`, `on` or `off` |
-| `takeover` | boolean | no | Default `false`. When `true` and the account is at its interactive session limit, closes the oldest open interactive session of the same account as a logout (applying its cancel-on-disconnect rule) and opens this session once closed; never closes a REST session. |
+| `takeover` | boolean | no | Default `false`. When `true` and the account is at its interactive session limit, closes the oldest open interactive session of the same account as a logout (applying its cancel-on-disconnect rule) and opens this session once closed; never closes a REST session. The displaced connection receives `sessionClosed` (`closeReason: "takenOver"`) on WebSocket, `Logout (35=5)` with `Text (58)` `SessionTakenOver` on FIX, or `SessionClosed` followed by FIXP `Terminate` (`SessionTakenOver`) on SBE; messages sent during a takeover may receive no answer (use report recovery to check whether they were accepted). |
 
 Answer:
 
@@ -140,7 +140,7 @@ or `{"type":"error","id":3,"reason":"<reason>"}` with `SessionLimit`, `UnknownAc
 
 ### Closing
 
-`{"type":"closeSession"}` closes the session after every request sent before it has been answered (at most 2 seconds), then the server sends:
+`{"type":"closeSession"}` closes the session after every request sent before it has been answered (at most 2 seconds; sending `closeSession` with no open session answers `NotLoggedOn`), then the server sends:
 
 ~~~json
 {"type":"sessionClosed","acctSeq":"9","seq":"60231","index":0,"t":"1799057000000000000","session":1,"replayed":false,"closeReason":"logout","cancelled":2}

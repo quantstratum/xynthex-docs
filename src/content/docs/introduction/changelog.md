@@ -7,6 +7,19 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.101 (2026-12-30)
+
+- **SBE session takeover termination**: an SBE order-entry session displaced by another logon of the same account now sends `SessionClosed` followed by FIXP `Terminate` with reason `SessionTakenOver` instead of staying connected ([Runs and sessions](/concepts/runs-and-sessions/#opening-a-websocket-session)). Messages sent while a session is being taken over may receive no answer; use report recovery to check whether they were accepted.
+
+## 1.2.100 (2026-12-30)
+
+- **FIX takeover Logout, WS `closeSession` and trigger `orderRejected`**: a FIX session displaced by takeover now receives `Logout (35=5)` with `Text (58)` `SessionTakenOver` (and refuses in-flight messages during close with `SessionNotOpen`); WebSocket `closeSession` with no session open now answers `NotLoggedOn`; WebSocket `orderRejected` for a trigger child now carries the trigger's instrument, side and leg instead of `0`; and clarified that keeping WebSocket `reqId` unique is the client's responsibility ([WebSocket connection](/websocket/connection/#message-envelope)).
+- **Web Stop ticket, option ticket and instrument search**: Stop ticket now reports fired triggers whose child order was rejected and closes the "Already across" confirmation when order fields change; option ticket max loss and break-even apply only to opening contracts; and instrument search matches formatted strikes (`1,300`, `1300C`) and pairs (`XYZ/USDC`, `XYZUSDC`).
+
+## 1.2.99 (2026-12-30)
+
+- **Google sign-in browser binding**: `GET /auth/google` now sets a 10-minute `HttpOnly` cookie tying the OAuth flow to the originating browser, and `GET /auth/google/callback` returns `400` if the `state` came from a different browser.
+
 ## 1.2.98 (2026-12-30)
 
 - **FIX burst handling without silent disconnect**: writing more than 1,024 FIX messages in one burst no longer closes the session without a Logout; each message now receives its answer (`IngressFull` or `RateLimited` when over a limit), matching SBE and WebSocket.

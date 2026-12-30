@@ -118,7 +118,7 @@ After the welcome the server may still refuse the connection's feed. It then sen
 ## Message envelope
 
 - Every server frame has `type`, the message name in lower camel case (`bookDelta`, `orderAccepted`).
-- Requests that expect an answer carry a request id: `id` (`u32`) for `subscribe`, `unsubscribe` and `openSession`; `reqId` (`u64` string) for order entry requests. Choose ids yourself; keep them unique on the connection.
+- Requests that expect an answer carry a request id: `id` (`u32`) for `subscribe`, `unsubscribe` and `openSession`; `reqId` (`u64` string) for order entry requests. Keeping `reqId` unique on a connection is up to the client; the server echoes it without checking uniqueness.
 - An `error` frame answers a request when it carries that request's `id`; an `error` without `id` concerns the connection.
 
 ### error
