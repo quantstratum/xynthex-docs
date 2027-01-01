@@ -80,7 +80,7 @@ The gateway checks, in this order. A refusal is a `Logout (35=5)` whose `Text (5
 | The gateway queue has room | `IngressFull` |
 | The run is still live | `RunEnded` |
 
-The venue opens the session within 10 seconds or the Logon is refused (`SessionLimit`, or `RunEnded` if the run ended meanwhile). The server holds at most 256 concurrent connections; connections above that are dropped when accepted.
+The venue opens the session within 10 seconds or the Logon is refused (`SessionLimit`, or `RunEnded` if the run ended meanwhile). The server holds at most 256 concurrent connections; connections above that are dropped when accepted. At a run change, a connection accepted while the server is shutting down that has sent nothing yet is closed with a TCP reset (`RST`); put a 5 to 10 second timeout on your Logon and reconnect. In the first seconds of a run before the feed's first release, orders and `SecurityListRequest` return `IngressFull` rather than `UnknownInstrument`: retry after a short backoff.
 
 <Aside type="note">
 The engine checks `SendingTime (52)` against its clock with a tolerance of 120 seconds and waits 10 seconds for the first Logon. Client `TransactTime (60)` values are ignored: the venue stamps simulated time.

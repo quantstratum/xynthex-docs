@@ -53,7 +53,7 @@ Client to server.
 | `type` | string | `"subscribed"` |
 | `id` | `u32` | The request id. |
 
-A request for a scope or instrument you already hold is served again: it re-sends the snapshot. This is how a client resynchronizes one instrument or the reference stream after a gap.
+A request for a scope or instrument you already hold is served again: it re-sends the snapshot. This is how a client resynchronizes one instrument or the reference stream after a gap. In the first seconds of a run before the feed's first release, a `subscribe` that names instruments waits for that release (with later requests on the connection queued behind it) and sends `subscribed` and the snapshots then, rather than answering `UnknownInstrument`.
 
 ### Errors
 

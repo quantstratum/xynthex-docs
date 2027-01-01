@@ -41,7 +41,7 @@ A reason may carry a **detail** after a colon, for example `RunEnded:sealing` or
 | 16 | `NotOwner` | Cancel, replace, trigger cancel | The order or trigger belongs to another account or session | Cancel or replace only your own; replace only from the owning session |
 | 17 | `SessionNotOpen` | Cancel, replace | The session is not open at the venue | Open a session |
 | 18 | `SessionAccountMismatch` | Any order | FIX `Account (1)` differs from the session's account | Omit `Account (1)` or send the session's account |
-| 19 | `IngressFull` | Any request, session open | The venue's input queue, or the session's in-flight limit (256), is full; `:hub` when the market data hub could not answer | Not recorded; retry after a short backoff |
+| 19 | `IngressFull` | Any request, session open | The venue's input queue, or the session's in-flight limit (256), is full; `:hub` when the market data hub could not answer or the feed has released nothing yet at run start (FIX also refuses `IngressFull` before the first release) | Not recorded; retry after a short backoff |
 | 20 | `SessionLimit` | Session open, subscribe | The account has its maximum of order sessions, a second `openSession` on one connection, a session open not confirmed in time (FIX, SBE), or `:subscribers` when the feed is full | Close another session, use Market Maker, or retry |
 | 21 | `InvalidClOrdId` | New order, trigger | `clOrdId` is 0 or malformed | Use 1 to 18446744073709551615, as a decimal string |
 | 22 | `InvalidPrice` | New order, trigger, replace | Malformed price, a FIX price off the tick, a market order with a price, a zero trigger level | Send integer ticks (FIX: a decimal on the tick) |
@@ -101,7 +101,8 @@ The detail after `BookRefused:` (WebSocket `text`; the book's code is in `subCod
 | 409 | `OpenPosition`, `LiveOrder`, `OpenTrigger` | `PUT /api/v1/account/position-mode` while the account holds an open derivative position, live derivative order, or open derivative trigger |
 | 413 | `Unsupported` | Request body exceeds 2 MB (`param: "body"`, `detail: "at most 2 MB"`) |
 | 429 | `RateLimited` | Per-account or per-IP rate limit exceeded; check `Retry-After` |
-| 503 | `IngressFull:hub` | The market view is not ready (for example at run start); retry |
+| 502, 504 | none (`{"error":"gateway unavailable"}`) | Public proxy could not reach the server (for a few seconds at each run change or deploy) or timed out; on direct port `8444` the body is plain text (`Bad Gateway`), so branch on status; retry reads after 1 to 2 s and check orders by `clOrdId` before resending |
+| 503 | `IngressFull:hub` | The market view is not ready (for example before the feed's first release at run start); retry |
 | 503 | `RunEnded`, `RunEnded:sealing` | The run has ended |
 | 503 | `Unsupported:history` | The history store is unavailable |
 | 503 | `Unsupported:feed` | The token's feed has no view |

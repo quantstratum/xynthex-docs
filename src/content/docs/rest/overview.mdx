@@ -164,7 +164,8 @@ On order and trigger write routes (`POST /orders`, `DELETE /orders`, `PUT`/`DELE
 | 404 | `UnknownInstrument` | The instrument id or symbol is not in your feed (or, for candles, not in the history store either). | No |
 | 404 | none (empty body) | Unknown path. | No |
 | 405 | none | Method other than `GET` on a public path. | No |
-| 503 | `IngressFull:hub` | The server could not read the feed view in time, or the view is being rebuilt. | Yes, with backoff |
+| 502, 504 | none (`{"error":"gateway unavailable"}`) | The public proxy could not reach the server (for a few seconds at each run change or deploy) or timed out; note the key is `error`, not `reason`. On direct port `8444` the body is plain text (`Bad Gateway`), so branch on the HTTP status. | Yes, after 1 to 2 s (for orders, look up by `clOrdId` first) |
+| 503 | `IngressFull:hub` | The server could not read the feed view in time, the view is being rebuilt, or the feed has released nothing yet at run start. | Yes, with backoff |
 | 503 | `RunEnded:sealing`, `RunEnded` | The run is over and no view is available. Poll [`/status`](/rest/run/status/) until a new run is `starting` or `live`. | Yes, after the next run starts |
 | 503 | `Unsupported:feed` | The token's feed is not served over REST on this server. | No |
 | 503 | `Unsupported:history` | The persistent history store is unavailable (candles, `/index`, `/instruments?status=all`). | Yes, with backoff |

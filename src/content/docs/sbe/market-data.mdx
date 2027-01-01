@@ -25,7 +25,7 @@ Each frame is a 4 byte **little endian** length followed by one SBE message of t
 
 </Steps>
 
-Any frame other than `MdLogon` first, or a token that does not verify, is answered with `MdLogonReject` reason 28 NotAuthorized and the connection is closed. An API key reads the venue's public feed.
+Any frame other than `MdLogon` first, or a token that does not verify, is answered with `MdLogonReject` reason 28 NotAuthorized and the connection is closed. An API key reads the venue's public feed. At a run change, a connection accepted while the server is shutting down that has sent nothing yet is closed with a TCP reset (`RST`); put a 5 to 10 second timeout on your logon and reconnect.
 
 | `MdLogonReject.reason` | Cause |
 |---|---|
@@ -46,7 +46,7 @@ Requests are processed one at a time, in the order sent. `requestId` is yours an
 | 2 Reference | `SubscribeAck`; `RefSnapshot` | `IndexValue`, `OptionForward`, `Fixing`, `Settlement` |
 | 3 Definitions | `SubscribeAck`; `InstrumentDefinition` of every instrument, then `DefinitionsEnd` | `InstrumentDefinition`, `InstrumentStatus` |
 
-- The `instruments` group is read for scope 0 only. An unknown id gives `SubscribeReject` reason 0 UnknownInstrument naming it; more ids than there are instruments gives 25 Unsupported.
+- The `instruments` group is read for scope 0 only. An unknown id gives `SubscribeReject` reason 0 UnknownInstrument naming it; more ids than there are instruments gives 25 Unsupported. In the first seconds of a run before the feed's first release, a `Subscribe` naming instruments waits for that release (with later requests on the connection queued behind it) and answers once the release is published, rather than returning `UnknownInstrument`.
 - If the venue cannot serve the snapshot, the request gets `SubscribeReject` 19 IngressFull and the connection continues.
 - A `scope` value outside 0 to 3 closes the connection.
 - The snapshot is taken at one release (its `feedSeq`). Live messages of later releases follow the snapshot; they are held while the snapshot is being written, so nothing is lost.

@@ -7,6 +7,27 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.115 (2027-01-01)
+
+- **Factory options liquidity (`mm-options-2`) and mark-driven requotes**: the default build roster adds a second hedged options market maker (`mm-options-2`, tightening median option spreads from ~4.0% to ~0.8% of mark), and multi-book market makers now requote option series when a series' own mark moves by half of its half spread (manifest v22). No public trading API schema changes.
+
+## 1.2.114 (2027-01-01)
+
+- **Multi-book market makers (ADR 0034) and venue order-rate cap**: added multi-book market makers that quote across spot, futures, perpetual and options from a single inventory while hedging net delta (manifest v21), a ~7,300 orders/s aggregate actor rate cap in the admin roster, and admin panel alerts for history gaps, unverifiable previous runs and invalid saved rosters.
+
+## 1.2.104 to 1.2.113 (2026-12-31)
+
+- **Operator admin panel and live roster (ADR 0033)**: introduced the `/admin` operator panel (separate administrator accounts, immutable audit log with CSV export, live run overview/control, and persistent actor roster via operator-only `/api/v1/admin/*` and `/auth/admin/*` routes) and removed the legacy `/auth/admin/config` and `/internal/admin-config` routes (`isAdmin` remains in `GET /auth/me`, always `false`).
+- **Direct port `8444` plain-text `502` note (1.2.104)**: documented in OpenAPI and [Runs and sessions](/concepts/runs-and-sessions/#the-end-of-a-run) that between runs, direct port `8444` returns a plain-text `502 Bad Gateway` body rather than the public proxy's JSON `{"error":"gateway unavailable"}`.
+
+## 1.2.103 (2026-12-30)
+
+- **Proxy `502`/`504` responses in OpenAPI and FIX/SBE shutdown reset**: declared `502` and `504` (`{"error":"gateway unavailable"}`, key `error` rather than `reason`) on every route in `openapi/xynthex.json` ([Errors](/concepts/errors/#rest-errors), [REST overview](/rest/overview/#errors)); FIX and SBE now close idle connections accepted during run shutdown with a TCP reset (`RST`) so the TLS proxy propagates the close, and clients are advised to put a 5 to 10 second timeout on logons ([FIX session](/fix/session/#logon-checks), [SBE market data](/sbe/market-data/#connect-and-authenticate)).
+
+## 1.2.102 (2026-12-30)
+
+- **Run-start first release handling**: in the first seconds of a run before the feed's first release, WebSocket and SBE `subscribe` requests that name instruments now wait for that release instead of failing `UnknownInstrument`; REST returns `503 IngressFull:hub` and FIX refuses `IngressFull` so clients retry ([Runs and sessions](/concepts/runs-and-sessions/#phases)).
+
 ## 1.2.101 (2026-12-30)
 
 - **SBE session takeover termination**: an SBE order-entry session displaced by another logon of the same account now sends `SessionClosed` followed by FIXP `Terminate` with reason `SessionTakenOver` instead of staying connected ([Runs and sessions](/concepts/runs-and-sessions/#opening-a-websocket-session)). Messages sent while a session is being taken over may receive no answer; use report recovery to check whether they were accepted.

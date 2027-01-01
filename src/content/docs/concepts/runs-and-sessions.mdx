@@ -46,7 +46,7 @@ Instrument ids are assigned in listing order each run, so always match instrumen
 
 | Phase | Meaning | Order entry |
 |---|---|---|
-| `starting` | The run is being set up | Refused with `IngressFull:hub`; retry |
+| `starting` | The run is being set up | Before the feed's first release, REST returns `503 IngressFull:hub` and FIX refuses `IngressFull` (not `UnknownInstrument`); WebSocket and SBE `subscribe` requests naming instruments wait for that first release |
 | `live` | The run takes inputs | Open |
 | `sealing` | The run reached its end and is being closed | Refused with `RunEnded:sealing` |
 | `ended` | The run is closed | Refused with `RunEnded` |
@@ -86,13 +86,14 @@ Values are illustrative. Time remaining in the run, in wall time, is `(endWall â
 When a run reaches `endT`:
 
 1. The venue stops taking inputs. `runStatus` moves to `sealing`; WebSocket requests are refused with `RunEnded:sealing`, REST reads answer `503 RunEnded:sealing` (then `RunEnded`), and REST order writes answer `409 RunEnded`.
-2. Every WebSocket connection receives `{"type":"runEnded","feedSeq":"..."}` and is closed. Open FIX sessions answer any undispatched commands with `RunEnded` and send `Logout (35=5)` with `Text (58)` `RunEnded` before closing. SBE order entry sends `OrderRunEnded` (template 124), then Terminate.
-3. Open orders and triggers end with the run (no cancel reports are sent for them). Balances and open positions carry over to the next run (ADR 0026).
+2. Every WebSocket connection receives `{"type":"runEnded","feedSeq":"..."}` and is closed. Open FIX sessions answer any undispatched commands with `RunEnded` and send `Logout (35=5)` with `Text (58)` `RunEnded` before closing. SBE order entry sends `OrderRunEnded` (template 124), then Terminate. Any FIX or SBE connection opened as the server shuts down that has sent nothing yet is closed with a TCP reset (`RST`, not `FIN`) so the public TLS proxy propagates the close.
+3. Between runs (and during a deploy), the server is down for a few seconds and every `/api/v1` route (`GET /api/v1/status` included) answers `502` (or `504` on timeout) with `{"error":"gateway unavailable"}` (`error`, not `reason`). On the direct port `8444`, the body is plain text (`Bad Gateway`), so branch on the HTTP status code. Repeat reads after 1 to 2 seconds; for an order request, look it up by `clOrdId` before sending it again.
+4. Open orders and triggers end with the run (no cancel reports are sent for them). Balances and open positions carry over to the next run (ADR 0026).
 
 What a client must do:
 
 1. Treat `runEnded` (or a close during `sealing`) as the end of the run's order sessions, resting orders, triggers and symbol-to-id map.
-2. Reconnect with backoff (for example 1 s doubling to 30 s, with jitter) until authentication succeeds and the `welcome` carries a new `runId`. Poll `GET /api/v1/status` to know when the next run is `live`.
+2. Reconnect with backoff (for example 1 s doubling to 30 s, with jitter) until authentication succeeds and the `welcome` carries a new `runId`. Put a 5 to 10 second timeout on FIX and SBE logons so a connection opened during shutdown retries cleanly. Poll `GET /api/v1/status` to know when the next run is `live`.
 3. Re-read `GET /api/v1/instruments` and your account view (`GET /api/v1/account`, `GET /api/v1/positions`): your balances and open positions carry over under the new run's instrument ids. Open a new order session and place orders and triggers afresh with new `clOrdId`s.
 
 ### Accounts in a new run
