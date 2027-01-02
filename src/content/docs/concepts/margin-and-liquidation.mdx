@@ -91,11 +91,11 @@ Mandatory debits (fees, funding, settlement, option exercise, realized losses) a
 The public venue liquidates. An account whose view is not Healthy at a mark update, and that has positions, XYZ, resting orders or debt, is **due**. The venue then, in the same input:
 
 1. cancels the account's resting orders (`cancelReason: "liquidation"`) and open triggers (`reason: "liquidation"`);
-2. sells the account's XYZ in the spot book with one IOC order, limited to `I × (1 − 0.05)`, sized to cover the shortfall;
-3. sends reduce only IOC orders from a liquidation plan that aims to restore `cash ≥ 0` and `collateral ≥ 1.1 × mm`, never trading more than 5% from the mark (on an option, the largest of 5% of its mark, 0.1% of the index and two ticks), with the insurance fund balance as its loss budget;
+2. sells the account's XYZ in the spot book with IOC orders, limited to `I × (1 − 0.01)` on the live venue (`liq.max_slippage` = `0.01`, default `0.05` in standalone configs), sized to cover the shortfall (split into multiple orders when above the instrument's max order size);
+3. sends reduce only IOC orders from a liquidation plan that aims to restore `cash ≥ 0` and `collateral ≥ 1.1 × mm`, never trading more than `1%` from the mark on futures and the perpetual (`5%` on options via `liq.option_max_slippage`, at least `0.1%` of the index and two ticks), splitting orders over the instrument's max order size (up to 10 per pass per position), with the insurance fund balance as its loss budget;
 4. computes the remaining shortfall `X` (negative equity, with XYZ valued at `I × 0.95`);
 5. if the account is flat and `X > 0`, draws the insurance fund for `min(X, fund)`;
-6. if the shortfall exceeds the fund (`Y = X − fund > 0`), runs **auto-deleveraging**.
+6. runs **auto-deleveraging** when the shortfall exceeds the fund (`Y = X − fund > 0`), or on the live venue (`liq.bankrupt_wait` = `30 s`) when an account with open positions remains below zero for 30 s (closed at the mark, `atMark: true`, with the fund covering `X`; returning above zero for less than 30 s does not reset the timer). If the fund cannot cover every bankrupt account together, all are closed at once and share the fund in proportion to their shortfalls.
 
 When the books offer nothing to close against, the pass closes nothing and the account keeps its risk reducing orders and reduce only triggers; the venue tries again at the next mark update.
 
@@ -119,10 +119,12 @@ ADL closes all futures, perpetual and option positions of the bankrupt account a
 2. then by score, descending: `(u × n) / (b × k)` for a profit, `(u × k) / (b × n)` otherwise, where `u` is unrealized PnL, `b` the absolute cost basis, `n` the notional at mark and `k` the collateral;
 3. ties by ascending account id; accounts that are themselves in liquidation rank last.
 
-Each counterparty in turn closes up to its whole position. Its resting orders on that instrument are canceled first (`cancelReason: "autoDeleverage"`). The close is at the mark, shifted against the counterparty by its share of the uncovered amount, at most 10% of the closed notional. Each counterparty receives an `adlClose` report (`instrument`, `side`, `lots`, resulting `position`, `cash`, `atMark`).
+Each counterparty in turn closes up to its whole position. Its resting orders on that instrument are canceled first (`cancelReason: "autoDeleverage"`). The close is at the mark, shifted against the counterparty by its share of the uncovered amount, at most 10% of the closed notional (`atMark: true` when closed at the mark with no shift). If the closed position was part of a hedge, the other leg remains open and net exposure can change sign.
+
+Each counterparty is notified across protocols without a fill report: WebSocket order sessions and account views receive `adlClose` (`instrument`, `side`, `lots`, resulting `position`, `cash`, `atMark`); FIX receives `ExecutionReport (35=8)` with `ExecType (150)=F` and `Text (58)=AutoDeleverage`; SBE receives `AdlClose`; and REST exposes `type: "adlClose"` via [`GET /api/v1/fills?adl=true`](/rest/orders/list-fills/).
 
 <Aside type="note" title="Public venue">
-Liquidation, an insurance fund of 1,000,000 USDC per run and auto-deleveraging are active since 1.2.25, and the margin rule is `xynthex-m2/4` since 1.2.26. The index also moves with the order flow: a 1,000 lot perpetual market order moves it by about 30 bp and the move fades with a half life of one minute; however many orders follow each other, the impact stays within about 3%. The `economics.margin.rule` published by the run is authoritative for the margin rule.
+Liquidation, an insurance fund of 1,000,000 USDC per run and auto-deleveraging are active since 1.2.25, and the margin rule is `xynthex-m2/4` since 1.2.26. The index also moves with order flow traded against the run's market makers (including options weighted by delta): with the default market makers, 1,000 XYZ moves it by about 8 bp and the move fades with a half life of one minute; however many orders follow each other, the impact stays within about 3%. The `economics.margin.rule` published by the run is authoritative for the margin rule.
 </Aside>
 
 ## Settlement

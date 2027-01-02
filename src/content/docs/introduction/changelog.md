@@ -7,6 +7,38 @@ sidebar:
 
 Xynthex follows semantic versioning for its public protocols. Within a protocol version, the server may add optional fields to a message; clients must ignore fields they do not know and keep enumerated values they do not know as unknown, never as an error.
 
+## 1.2.127 (2027-01-02)
+
+- **Delta-weighted option flow impact**: order-flow impact on the index now includes options traded against the run's market makers weighted by delta, and excludes momentum trader flow (ADR 0017). No public trading API schema changes.
+
+## 1.2.126 (2027-01-02)
+
+- **Active factory market (ADR 0035) and faster futures mark**: updated the default roster so every market maker and arbitrageur trades (median future spread ~1.4 bp, default flow impact ~8 bp per 1,000 XYZ), shortened the futures mark half-life in live presets from 60 s to 5 s (capped at 0.5% of index from carry and 1 bp/s; perpetual and funding stay at 60 s), added human-readable order cancel/reject reasons in web Order history, and made the option chain header collapse overflow stats under `+n`.
+
+## 1.2.125 (2027-01-02)
+
+- **Depth-scaled index impact and flow-aware quoting**: scaled index order-flow impact with market maker depth and updated market makers to quote around flow-adjusted index levels so self-moved index round-trips cannot profit (ADR 0017).
+
+## 1.2.124 (2027-01-02)
+
+- **30-second bankruptcy bound (`liq.bankrupt_wait`) and web ADL banner**: on the live venue, an account with open positions stays below zero for at most 30 s before auto-deleveraging closes it at the mark (`atMark: true`) with the insurance fund covering the shortfall; when the fund cannot cover all bankrupt accounts together, they close at once and share it proportionally ([Margin and liquidation](/concepts/margin-and-liquidation/#liquidation)). The web app now shows a persistent dismissible banner on every screen whenever ADL closes a position.
+
+## 1.2.123 (2027-01-01)
+
+- **WebSocket account view live `adlClose` and `liquidationStatus`**: a WebSocket connection subscribed to `scope: "account"` without an open order session now receives live `adlClose` (before the resulting `position` update) and `liquidationStatus` events; connections with both receive each event once ([WebSocket account view](/websocket/account/#sequencing)).
+
+## 1.2.122 (2027-01-01)
+
+- **Liquidation order splitting**: liquidation sales of XYZ holdings and forced position closes exceeding an instrument's maximum order size are now split across multiple orders (up to 10 per pass per position) instead of failing in a single oversized order ([Margin and liquidation](/concepts/margin-and-liquidation/#liquidation)).
+
+## 1.2.121 (2027-01-01)
+
+- **Tighter linear liquidation slippage cap**: on the live venue, liquidation IOC orders on futures, perpetual and spot XYZ now cap slippage at 1% from the mark (`liq.max_slippage`), while options keep 5% via `liq.option_max_slippage` ([Margin and liquidation](/concepts/margin-and-liquidation/#liquidation)).
+
+## 1.2.116 to 1.2.120 (2027-01-01)
+
+- **Live actor changes in admin panel (ADR 0033), 250-level ladders and full-depth web order book**: added live actor roster updates (`PUT /api/v1/admin/roster` with `now`, `POST /api/v1/admin/roster/close`), raised market maker ladder depth to 250 levels per side, made the web order book scroll through every level of the feed with stable price anchoring and keyboard navigation, and improved simulator throughput at high depth.
+
 ## 1.2.115 (2027-01-01)
 
 - **Factory options liquidity (`mm-options-2`) and mark-driven requotes**: the default build roster adds a second hedged options market maker (`mm-options-2`, tightening median option spreads from ~4.0% to ~0.8% of mark), and multi-book market makers now requote option series when a series' own mark moves by half of its half spread (manifest v22). No public trading API schema changes.
